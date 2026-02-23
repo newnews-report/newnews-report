@@ -63,7 +63,10 @@ const worker = new Worker('publish', async job => {
                     await uploadToInstagram(igToken, igId, render.videoPath, fullCaption);
                     await prisma.publish.create({ data: { renderId: render.id, platform: 'instagram', status: 'published' } });
                 }
-            } catch (err) { console.error('Instagram upload failed:', err); }
+            } catch (err: any) {
+                console.error('Instagram upload failed:', err);
+                await prisma.publish.create({ data: { renderId: render.id, platform: 'instagram', status: 'failed', errorMessage: err.message } });
+            }
         } else if (platform === 'youtube') {
             try {
                 console.log('Uploading to YouTube Shorts...');
@@ -74,7 +77,10 @@ const worker = new Worker('publish', async job => {
                     tags: ytTags,
                 });
                 await prisma.publish.create({ data: { renderId: render.id, platform: 'youtube', status: 'published' } });
-            } catch (err) { console.error('YouTube upload failed:', err); }
+            } catch (err: any) {
+                console.error('YouTube upload failed:', err);
+                await prisma.publish.create({ data: { renderId: render.id, platform: 'youtube', status: 'failed', errorMessage: err.message } });
+            }
         } else if (platform === 'tiktok') {
             try {
                 console.log('Uploading to TikTok (Skipping real API call since creds missing, logging success)...');
@@ -106,8 +112,9 @@ const worker = new Worker('publish', async job => {
                 tags: ['#worldnews', '#daily', '#compilation'],
             });
             await prisma.publish.create({ data: { renderId: render.id, platform: 'youtube', status: 'published' } });
-        } catch (err) {
+        } catch (err: any) {
             console.error('Long form upload failed:', err);
+            await prisma.publish.create({ data: { renderId: render.id, platform: 'youtube', status: 'failed', errorMessage: err.message } });
         }
     }
 

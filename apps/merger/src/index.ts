@@ -23,7 +23,10 @@ const worker = new Worker('merge', async job => {
 
         const scriptIds = groupScripts.map(s => s.id);
         const renders = await prisma.render.findMany({
-            where: { scriptId: { in: scriptIds } },
+            where: {
+                scriptId: { in: scriptIds },
+                ttsVoice: { not: 'merged' }
+            },
             orderBy: { createdAt: 'asc' } // chronological order
         });
 

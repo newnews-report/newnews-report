@@ -1,0 +1,132 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: newspipeline
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+
+  minio:
+    image: minio/minio
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+  orchestrator:
+    build:
+      context: .
+      dockerfile: apps/orchestrator/Dockerfile
+    environment:
+      DATABASE_URL: "postgresql://user:password@postgres:5432/newspipeline"
+      REDIS_URL: "redis://redis:6379"
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - postgres
+      - redis
+
+  collector:
+    build:
+      context: .
+      dockerfile: apps/collector/Dockerfile
+    environment:
+      DATABASE_URL: "postgresql://user:password@postgres:5432/newspipeline"
+      REDIS_URL: "redis://redis:6379"
+    depends_on:
+      - postgres
+      - redis
+
+  nlp:
+    build:
+      context: .
+      dockerfile: apps/nlp/Dockerfile
+    environment:
+      DATABASE_URL: "postgresql://user:password@postgres:5432/newspipeline"
+      REDIS_URL: "redis://redis:6379"
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+    volumes:
+      - ./apps/nlp:/app/apps/nlp
+      - ./packages/db:/app/packages/db
+      - ./packages/shared:/app/packages/shared
+    depends_on:
+      - postgres
+      - redis
+
+  renderer:
+    build:
+      context: .
+      dockerfile: apps/renderer/Dockerfile
+    environment:
+      DATABASE_URL: "postgresql://user:password@postgres:5432/newspipeline"
+      REDIS_URL: "redis://redis:6379"
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-""}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-""}
+    volumes:
+      - ./apps/renderer/out:/app/apps/renderer/out
+      - ./apps/renderer/build:/app/apps/renderer/build
+      - ./apps/renderer/public:/app/apps/renderer/public
+    ports:
+      - "4001:4000"
+    depends_on:
+      - postgres
+      - redis
+
+  publisher:
+    build:
+      context: .
+      dockerfile: apps/publisher/Dockerfile
+    environment:
+      DATABASE_URL: "postgresql://user:password@postgres:5432/newspipeline"
+      REDIS_URL: "redis://redis:6379"
+      # YouTube
+      YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-""}
+      YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-""}
+      YOUTUBE_REFRESH_TOKEN: ${YOUTUBE_REFRESH_TOKEN:-""}
+      # TikTok
+      TIKTOK_CLIENT_KEY: ${TIKTOK_CLIENT_KEY:-""}
+      TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-""}
+      TIKTOK_ACCESS_TOKEN: ${TIKTOK_ACCESS_TOKEN:-""}
+      # Instagram / Meta
+      META_ACCESS_TOKEN: ${META_ACCESS_TOKEN:-""}
+      INSTAGRAM_ACCOUNT_ID: ${INSTAGRAM_ACCOUNT_ID:-""}
+      PUBLIC_URL: ${PUBLIC_URL:-""}
+    volumes:
+      - ./apps/renderer/out:/app/apps/renderer/out
+    depends_on:
+      - postgres
+      - redis
+
+  merger:
+    build:
+      context: .
+      dockerfile: apps/merger/Dockerfile
+    environment:
+      DATABASE_URL: "postgresql://user:password@postgres:5432/newspipeline"
+      REDIS_URL: "redis://redis:6379"
+    volumes:
+      - ./apps/renderer/out:/app/apps/renderer/out
+    depends_on:
+      - postgres
+      - redis
+
+volumes:
+  postgres_data:
+  minio_data:

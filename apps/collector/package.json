@@ -1,0 +1,23 @@
+{
+    "name": "@news-pipeline/collector",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "tsx watch src/index.ts"
+    },
+    "dependencies": {
+        "@news-pipeline/db": "*",
+        "@news-pipeline/shared": "*",
+        "axios": "latest",
+        "bullmq": "^5.70.0",
+        "cheerio": "latest",
+        "googleapis": "latest",
+        "ioredis": "^5.9.3",
+        "rss-parser": "latest"
+    },
+    "devDependencies": {
+        "tsx": "latest",
+        "typescript": "latest"
+    }
+}

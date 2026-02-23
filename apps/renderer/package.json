@@ -1,0 +1,32 @@
+{
+    "name": "@news-pipeline/renderer",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "remotion preview src/index.ts",
+        "worker": "tsx watch src/worker.ts",
+        "bundle": "remotion bundle src/index.ts dist/bundle.js",
+        "build": "tsc && npm run bundle"
+    },
+    "dependencies": {
+        "@google-cloud/text-to-speech": "^6.4.0",
+        "@news-pipeline/db": "*",
+        "@news-pipeline/shared": "*",
+        "@remotion/cli": "latest",
+        "@remotion/renderer": "latest",
+        "axios": "^1.13.5",
+        "bullmq": "^5.70.0",
+        "express": "^5.2.1",
+        "get-audio-duration": "^4.0.1",
+        "ioredis": "^5.9.3",
+        "remotion": "latest"
+    },
+    "devDependencies": {
+        "@types/express": "^5.0.6",
+        "@types/react": "^19.2.14",
+        "@types/react-dom": "^19.2.3",
+        "tsx": "latest",
+        "typescript": "latest"
+    }
+}

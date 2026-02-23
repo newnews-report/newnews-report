@@ -1,0 +1,15 @@
+[
+  {
+    "id": "cmlxt7rbz0001pj0tlu7rn2qr",
+    "renderId": "cmlxt7r890001lv0ufy5sprk2",
+    "platform": "tiktok",
+    "status": "published",
+    "remoteId": null,
+    "permalink": null,
+    "scheduledAt": null,
+    "errorCode": null,
+    "errorMessage": null,
+    "createdAt": "2026-02-22T13:54:53.856Z"
+  }
+]
+Total Renders: 11, Total Scripts: 30

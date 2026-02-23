@@ -1,11 +1,12 @@
 import { Queue } from 'bullmq';
 import Redis from 'ioredis';
-import { ContentStatus } from '@news-pipeline/shared';
 import cron from 'node-cron';
 import express, { Request, Response } from 'express';
 import { createBullBoard } from '@bull-board/api';
 import { BullMQAdapter } from '@bull-board/api/bullMQAdapter';
 import { ExpressAdapter } from '@bull-board/express';
+
+import { runDailyPipeline } from './daily-run.js';
 
 const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', {
     maxRetriesPerRequest: null,
@@ -19,38 +20,15 @@ export const queues = {
     publish: new Queue('publish', { connection: connection as any }),
 };
 
-// State Machine Logic
-export async function transition(entityId: string, from: ContentStatus, to: ContentStatus) {
-    console.log(`Transitioning ${entityId} from ${from} to ${to}`);
-
-    switch (to) {
-        case 'DISCOVERED':
-            await queues.collect.add('collect', { entityId });
-            break;
-        case 'SOURCED':
-            await queues.script.add('script', { entityId });
-            break;
-        case 'SCRIPTED':
-            await queues.render.add('render', { entityId });
-            break;
-        case 'RENDERED':
-            // await queues.publish.add('publish', { entityId });
-            console.log(`Video rendered for ${entityId}. Awaiting manual approval.`);
-            break;
-        case 'PUBLISHED':
-            console.log(`Pipeline finished for ${entityId}`);
-            break;
-        case 'FAILED':
-            console.error(`Pipeline failed for ${entityId}`);
-            break;
-    }
-}
-
-// 1. Daily Scheduler (Every day at 09:00)
-cron.schedule('0 9 * * *', () => {
-    console.log('⏰ Scheduled Trigger: Starting daily news collection...');
-    queues.collect.add('collect', { entityId: `daily-${new Date().toISOString()}` }).catch(console.error);
+// 1. Daily Scheduler (Every day at 05:00 KST)
+cron.schedule('0 5 * * *', () => {
+    console.log('⏰ 5:00 AM KST: Self-triggering Daily News Pipeline...');
+    runDailyPipeline().catch(console.error);
+}, {
+    timezone: "Asia/Seoul"
 });
+
+const app = express();
 
 // 2. BullMQ Dashboard (BullBoard)
 const serverAdapter = new ExpressAdapter();
@@ -61,12 +39,18 @@ createBullBoard({
     serverAdapter: serverAdapter,
 });
 
-const app = express();
 app.use('/admin/queues', serverAdapter.getRouter());
 
 // Redirect root to dashboard
 app.get('/', (req: Request, res: Response) => {
     res.redirect('/admin/queues');
+});
+
+// 3. Health check route for manual trigger or verification
+app.post('/api/trigger-batch', async (req: Request, res: Response) => {
+    console.log('Manual trigger received via API');
+    runDailyPipeline().catch(console.error);
+    res.json({ status: 'Triggered' });
 });
 
 const PORT = process.env.PORT || 3000;

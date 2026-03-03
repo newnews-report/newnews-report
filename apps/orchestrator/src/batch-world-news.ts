@@ -36,8 +36,10 @@ async function run() {
     const sourceList = recentSources.map((s, i) => `${i + 1}. [${s.provider}] ${s.title}`).join('\n');
     const prompt = `
         Below is a list of recent world news items. 
-        Select the TOP 10 most globally significant, interesting, or "hot" topics that would make great 60-second YouTube shorts and TikToks.
-        Prioritize diversity (politics, tech, environment, world events).
+        Select the TOP 5 topics with the extremely highest potential for virality and views on YouTube Shorts and TikToks. 
+        Focus on highly engaging, shocking, exciting, funny, bizarre, or universally relatable topics. 
+        Choose topics that immediately grab a viewer's attention and maximize watch time. 
+        Prioritize high-retention topics over simple political news, unless the political news is exceptionally dramatic. We want viral content!
         
         News Items:
         ${sourceList}

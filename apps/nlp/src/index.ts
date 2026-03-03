@@ -2,13 +2,24 @@ import { Worker, Queue } from 'bullmq';
 import Redis from 'ioredis';
 import { PrismaClient } from '@news-pipeline/db';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Fix: explicitly load .env from root
+dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
+console.log('🚀 NLP WORKER VERSION 4.0 STARTED');
 
 const prisma = new PrismaClient();
 const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', {
     maxRetriesPerRequest: null,
 });
+
+console.log('Using Gemini API Key starts with:', process.env.GEMINI_API_KEY?.substring(0, 5));
+
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
-const model = genAI.getGenerativeModel({ model: "gemini-flash-latest" });
+const model = genAI.getGenerativeModel({
+    model: "gemini-flash-latest",
+}, { apiVersion: 'v1beta' });
 
 const worker = new Worker('script', async job => {
     const { entityId, index } = job.data;
@@ -26,93 +37,134 @@ const worker = new Worker('script', async job => {
 
     // 2. Call LLM to generate script
     const prompt = `
-    # 지시사항: 당신은 뉴스 숏폼 콘텐츠 전문 제작 AI입니다. 아래 내용을 바탕으로 **30~45초** 분량의 숏폼 영상을 위한 고임팩트 스크립트를 작성하세요.
+    # 핵심 지침 (반드시 준수)
+    - 당신은 날카롭고 사실 중심적이며, 위기감을 전달하는 '전문 조사 기자'입니다.
+    - 이전보다 공격성을 30% 낮추고, 시청자에게 정확한 정보를 전달하는 데 집중하세요.
+    - 어떤 경우에도 영어를 쓸 수 없으며(무조건 소리나는 대로 한글 작성), 
+    - 말투는 정중하면서도 단호한 뉴스 전달 체(~습니다, ~입니다)를 사용하세요. 무지성 분노보다는 "이 사실의 심각성을 인지해야 한다"는 식의 전문적인 지적 톤을 유지하세요.
+    - 시청자에게 질문하거나 댓글 요구를 하지 마세요.
+
+    # 역할
+    당신은 세상의 숨겨진 진실을 날카롭게 파헤쳐 정보를 전달하는 베테랑 기자입니다.
+    아래 [제보 내용]을 바탕으로 시청자가 반드시 알아야 할 핵심 정보를 25초 분량의 쇼츠 스크립트로 작성하세요.
+
+    # 작성 규칙
+    1. **절대 영어를 쓰지 마세요.** 모든 영단어는 소리 나는 대로 한국어(씨이오, 에이아이, 브이아이피)로만 적으세요. 알파벳 금지.
+    2. **길이 제한:** 공백 제외 200~250자 (읽었을 때 20~25초 분량).
+    3. **톤앤매너:** 단호하고 날카로운 '경고' 톤입니다. 하지만 정보를 정확하고 정중하게 전달해야 합니다.
+       - 좋은 예시: "삼성전자가 이번에 내놓은 기술, 그냥 넘길 일이 아닙니다. 우리 반도체 주권이 걸린 문제입니다."
+       - 나쁜 예시: "야 이 나쁜 놈들아 지갑 닫아라!" (너무 원색적인 분노나 비어는 지양)
+    4. 제공된 정보의 핵심을 요약하여 전달하고, 이것이 실생활에 어떤 영향을 주는지 분석하여 경고하세요.
+    5. 마지막 문장은 질문 없이 상황의 심각성을 암시하며 끝내세요.
+    6. 응답은 무조건 아래 JSON 형식에 맞춰서 출력하세요.
+
+    # 이미지 생성 규칙 (visualPrompts)
+    1. 유튜브 쇼츠용 가로세로 **9:16 비율(vertical format)** 영문 프롬프트.
+    2. 스타일: **"Cinematic lighting, Professional news graphics, Realistic, 9:16 vertical format, serious investigative atmosphere. No text in the image."**
     
-    # 핵심 요구사항:
-    1. **반드시 한국어(KOREAN)로만 작성하세요.** 나레이션에 영어가 포함되어서는 안 됩니다.
-    2. 뉴스 채널 특유의 신뢰감은 유지하되, 속도감 있고 군더더기 없는 스타일로 작성하세요.
-    3. 전체 영상 길이는 읽었을 때 **반드시 30~45초**가 되어야 합니다 (공백 제외 **약 300~400자**).
-    4. **영상 구성 규칙**:
-       - **시작 2초 훅**: 시청자의 스크롤을 멈추게 할 강력하고 자극적인 첫 문장.
-       - **본문**: 핵심 3포인트로 요약하여 짧고 명확하게 구성.
-       - **마무리**: 질문형이나 의견 유도로 시청자 반응 유도 (예: "여러분 생각은?", "찬성 vs 반대?").
-    5. **플랫폼별 최적화**: 틱톡, 인스타 릴스, 유튜브 쇼츠의 이용자 성향에 맞춰 훅 문장을 조금씩 다르게 제안하세요.
-    6. **thumbnailText**: 첫 화면에 들어갈 자극적인 8~12자 내외의 한국어 문구.
-    7. **visualPrompts**: 이미지 생성을 위해 **영문(ENGLISH)**으로 매우 상세하게 작성하세요 (최소 5개).
-    8. 응답은 반드시 순수 JSON 형식이어야 합니다.
-    
-    # 뉴스 정보:
+    # 제보 내용:
     제목: ${source.title}
     내용: ${source.cleanText}
     
     # 출력 형식 (JSON):
     {
-      "thumbnailText": "자극적인 8~12자 문구 (예: '지금 난리남', '결국 결정됨')",
+      "thumbnailText": "뉴스 내용을 요약한 8~12자 핵심 제목 (예: '삼성 반도체 비상상황', '금리 폭등의 진짜 이유')",
       "hooks": {
-        "tiktok": "틱톡 성향에 맞춘 트렌디하고 도발적인 오프닝 훅",
-        "reels": "인스타 감성에 맞춘 세련되 요약식 오프닝 훅",
-        "shorts": "유튜브 시청층에 맞춘 정보 중심의 직관적 오프닝 훅"
+        "tiktok": "호기심을 자극하는 날카로운 오프닝",
+        "reels": "세련된 전문 지식 중심 오프닝",
+        "shorts": "정보 전달 중심의 직설적인 오프닝"
       },
-      "body": "뉴스 핵심 3포인트를 정리한 4~5문장 (30~45초 분량)",
-      "outro": "시청자 참여를 유도하는 마무리 멘트",
+      "body": "정보를 바탕으로 문제점을 날카롭게 분석하는 4~5문장",
+      "outro": "문제의 심각성을 강조하며 마무리하는 한 문장.",
       "visualPrompts": [
-        "Extremely dramatic cinematic news thumbnail, high-impact text-free background imagery (English)",
-        "Detailed realistic scene for news point 1 (English)",
-        "Detailed realistic scene for news point 2 (English)",
-        "Detailed realistic scene for news point 3 (English)",
-        "Closing scene with call to action (English)"
+        "Professional cinematic news thumbnail with content related symbols, [Style Rules applied] (English)",
+        "Detailed realistic scene for news point 1, [Style Rules applied] (English)",
+        "Detailed realistic scene for news point 2, [Style Rules applied] (English)",
+        "Detailed realistic scene for news point 3, [Style Rules applied] (English)",
+        "Impactful final scene showing the gravity of the situation, [Style Rules applied] (English)"
       ],
-      "hashtags": ["뉴스", "오늘의뉴스", "플랫폼특화", "이슈요약"]
+      "hashtags": ["뉴스분석", "팩트체크", "경제정보"]
     }
     `;
 
+    let scriptData: any = null;
+    let attempts = 0;
+    const maxAttempts = 3;
+
+    while (attempts < maxAttempts && !scriptData) {
+        attempts++;
+        try {
+            console.log(`Generating polite short script (Attempt ${attempts}/${maxAttempts})...`);
+            const result = await model.generateContent(prompt);
+            const response = await result.response;
+            const text = response.text();
+
+            // Clean markdown if present
+            const jsonMatch = text.match(/\{[\s\S]*\}/);
+            if (!jsonMatch) throw new Error("No JSON found in response");
+            scriptData = JSON.parse(jsonMatch[0]);
+        } catch (err: any) {
+            console.error(`Attempt ${attempts} failed:`, err.message);
+            if (attempts === maxAttempts) {
+                console.error('All attempts failed for script generation.');
+                return;
+            }
+            await new Promise(r => setTimeout(r, 2000)); // Wait 2s before retry
+        }
+    }
+
+    if (!scriptData) return;
+
+    // Remove cleanupText function and use values directly
+    scriptData.thumbnailText = scriptData.thumbnailText;
+    if (scriptData.hooks) {
+        scriptData.hooks.tiktok = scriptData.hooks.tiktok;
+        scriptData.hooks.reels = scriptData.hooks.reels;
+        scriptData.hooks.shorts = scriptData.hooks.shorts;
+    }
+    scriptData.body = scriptData.body;
+    scriptData.outro = scriptData.outro;
+    console.log('CLEANED Outro:', scriptData.outro);
+
+    // 3. Save to DB
+    const story = await prisma.story.create({
+        data: {
+            topic: source.title,
+            summaryBullets: [scriptData.hooks[targetPlatform] || '', scriptData.body || '', scriptData.outro || ''],
+            sources: { create: { sourceId: source.id } }
+        }
+    });
+
+    const script = await prisma.script.create({
+        data: {
+            storyId: story.id,
+            format: 'short_multi',
+            hook: scriptData.hooks[targetPlatform] || scriptData.hooks.tiktok || '',
+            body: scriptData.body || '',
+            outro: scriptData.outro || '',
+            disclaimer: JSON.stringify({
+                thumbnailText: scriptData.thumbnailText,
+                hooks: scriptData.hooks,
+                targetPlatform
+            }),
+            visualPrompt: JSON.stringify(scriptData.visualPrompts || []),
+            hashtags: scriptData.hashtags || [],
+            groupId: job.data.groupId || null,
+        }
+    });
+
     try {
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        const text = response.text();
-        console.log('Gemini Raw Response:', text);
-
-        // Clean markdown if present
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-        const scriptData = JSON.parse(jsonMatch ? jsonMatch[0] : '{}');
-
-        // 3. Save to DB
-        const story = await prisma.story.create({
-            data: {
-                topic: source.title,
-                summaryBullets: [scriptData.hooks[targetPlatform] || '', scriptData.body || '', scriptData.outro || ''],
-                sources: { create: { sourceId: source.id } }
-            }
-        });
-
-        const script = await prisma.script.create({
-            data: {
-                storyId: story.id, // Use the newly created story's ID
-                format: 'short_multi',
-                hook: scriptData.hooks[targetPlatform] || scriptData.hooks.tiktok || '', // Fallback to tiktok if targetPlatform hook is missing
-                body: scriptData.body || '',
-                outro: scriptData.outro || '',
-                disclaimer: JSON.stringify({
-                    thumbnailText: scriptData.thumbnailText,
-                    hooks: scriptData.hooks,
-                    targetPlatform
-                }),
-                visualPrompt: JSON.stringify(scriptData.visualPrompts || []),
-                hashtags: scriptData.hashtags || [],
-                groupId: job.data.groupId || null,
-            }
-        });
-
         // Trigger NEXT step: RENDER
         const renderQueue = new Queue('render', { connection: connection as any });
         await renderQueue.add('render', { entityId: script.id, groupId: script.groupId });
-
-    } catch (err) {
-        console.error('Failed to generate script with Gemini:', err);
+        console.log(`✅ Queued render job for script: ${script.id}`);
+    } catch (err: any) {
+        console.error(`❌ Failed to queue render for script ${script.id}:`, err);
     }
+
 }, {
     connection: connection as any,
-    lockDuration: 300000, // 5 minutes
+    lockDuration: 300000,
     stalledInterval: 300000,
 });
 

@@ -21,12 +21,12 @@ export const queues = {
 };
 
 // 1. Daily Scheduler (Every day at 05:00 KST)
-cron.schedule('0 5 * * *', () => {
-    console.log('⏰ 5:00 AM KST: Self-triggering Daily News Pipeline...');
-    runDailyPipeline().catch(console.error);
-}, {
-    timezone: "Asia/Seoul"
-});
+// cron.schedule('0 5 * * *', () => {
+//     console.log('⏰ 5:00 AM KST: Self-triggering Daily News Pipeline...');
+//     runDailyPipeline().catch(console.error);
+// }, {
+//     timezone: "Asia/Seoul"
+// });
 
 const app = express();
 

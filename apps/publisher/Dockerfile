@@ -11,6 +11,7 @@ COPY apps/renderer/package.json ./apps/renderer/package.json
 COPY packages/db/package.json ./packages/db/package.json
 COPY packages/shared/package.json ./packages/shared/package.json
 
+RUN apt-get update && apt-get install -y ffmpeg && rm -rf /var/lib/apt/lists/*
 RUN npm install
 
 COPY . .

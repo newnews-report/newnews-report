@@ -11,7 +11,7 @@ const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', 
 });
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
-const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+const model = genAI.getGenerativeModel({ model: "gemini-flash-latest" }, { apiVersion: 'v1beta' });
 
 /**
  * Perform health checks on API tokens before starting the daily batch.
@@ -59,13 +59,13 @@ export async function runDailyPipeline() {
     console.log('1. Triggering news collection...');
     await collectQueue.add('collect', { entityId: `daily-${now.toISOString().slice(0, 10)}` });
 
-    // 2. Wait for collection to populate DB (approx 2 minutes)
-    console.log('   Waiting 2 minutes for ingestion...');
-    await new Promise(r => setTimeout(r, 120000));
+    // 2. Wait for collection to populate DB (approx 1 second for manual trigger)
+    console.log('   Waiting for ingestion...');
+    await new Promise(r => setTimeout(r, 1000));
 
-    // 3. Select Top 10 Hot Topics from last 24h
+    // 3. Select Top 5 Hot Topics from last 24h
     const recentSources = await prisma.source.findMany({
-        take: 50,
+        take: 100,
         orderBy: { publishedAt: 'desc' },
         where: { createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } }
     });
@@ -76,10 +76,10 @@ export async function runDailyPipeline() {
 
     const sourceList = recentSources.map((s, i) => `${i + 1}. [${s.provider}] ${s.title}`).join('\n');
     const prompt = `
-        Select the TOP 10 most globally significant news topics for short-form video content.
+        Select the TOP 5 most globally significant and viral news topics for short-form video content (YouTube Shorts, TikTok).
         News Items:
         ${sourceList}
-        Output ONLY a JSON array of indices (1-indexed). Example: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        Output ONLY a JSON array of exactly 5 indices (1-indexed). Example: [1, 2, 3, 4, 5]
     `;
 
     try {

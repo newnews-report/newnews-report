@@ -5,7 +5,10 @@ import axios from 'axios';
 import { PrismaClient } from '@news-pipeline/db';
 import crypto from 'crypto';
 import fs from 'fs';
+import dotenv from 'dotenv';
 import path from 'path';
+
+dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 
 const prisma = new PrismaClient();
 const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', {
@@ -47,7 +50,7 @@ const worker = new Worker('collect', async job => {
     }
 
     let totalCollected = 0;
-    const MAX_VIDEOS = 10;
+    const MAX_VIDEOS = 50;
     const seenTitles = new Set<string>();
 
     for (const feed of FEEDS) {
@@ -120,9 +123,7 @@ const worker = new Worker('collect', async job => {
                     }
                 });
 
-                const scriptQueue = new Queue('script', { connection: connection as any });
-                await scriptQueue.add('script', { entityId: source.id, groupId: job.data.groupId, index: totalCollected });
-                console.log(`Added: [${feed.category}] ${title}`);
+                console.log(`Added to DB: [${feed.category}] ${title}`);
 
                 totalCollected++;
             }

@@ -82,8 +82,10 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-""}
     volumes:
       - ./apps/renderer/out:/app/apps/renderer/out
+      - ./apps/renderer/src:/app/apps/renderer/src
       - ./apps/renderer/build:/app/apps/renderer/build
       - ./apps/renderer/public:/app/apps/renderer/public
+      - ./apps/renderer/remotion.config.ts:/app/apps/renderer/remotion.config.ts
     ports:
       - "4001:4000"
     depends_on:

@@ -15,7 +15,7 @@ const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', 
 // Setup paths relative to the renderer app root
 const appDir = path.resolve(process.env.APP_DIR || '.');
 const outDir = path.resolve(appDir, 'out');
-const buildDir = path.resolve(appDir, 'build');
+const buildDir = path.resolve(appDir, 'build'); // Reverted from 'bundle-out' to 'build'
 if (!fs.existsSync(outDir)) {
     fs.mkdirSync(outDir, { recursive: true });
 }
@@ -201,7 +201,12 @@ const worker = new Worker('render', async (job) => {
                 bodyFrames,
                 outroFrames,
                 logoFrames,
-                audioPaths
+                audioPaths,
+                scriptText: {
+                    hook: script.hook,
+                    body: script.body,
+                    outro: script.outro
+                }
             }
         });
         console.log('   Composition found:', composition.id);
@@ -210,11 +215,12 @@ const worker = new Worker('render', async (job) => {
         const videoPath = path.resolve(outDir, `${entityId}.mp4`);
         console.log('4. Starting renderMedia...');
         console.log('   Output Path:', videoPath);
+        const tmpVideoPath = videoPath.replace('.mp4', '_tmp.mp4');
         await renderMedia({
             composition,
             serveUrl: bundleLocation,
             codec: 'h264',
-            outputLocation: videoPath,
+            outputLocation: tmpVideoPath,
             inputProps: {
                 thumbnailText,
                 targetPlatform,
@@ -223,7 +229,12 @@ const worker = new Worker('render', async (job) => {
                 bodyFrames,
                 outroFrames,
                 logoFrames,
-                audioPaths
+                audioPaths,
+                scriptText: {
+                    hook: script.hook,
+                    body: script.body,
+                    outro: script.outro
+                }
             },
             onProgress: (p) => {
                 const progress = typeof p === 'number' ? p : (p?.progress ?? 0);
@@ -232,17 +243,15 @@ const worker = new Worker('render', async (job) => {
                 }
             },
         });
-        // Apply faststart for Instagram/web optimization (moves moov atom to front)
-        console.log('4.5. Applying ffmpeg faststart for Instagram compatibility...');
-        const tmpVideoPath = videoPath.replace('.mp4', '_tmp.mp4');
+        // Apply Optimized Encoding for Instagram/web (moves moov atom to front, sets profile, bitrate, etc.)
+        console.log('4.5. Applying ffmpeg optimization for Instagram compatibility...');
         try {
-            fs.renameSync(videoPath, tmpVideoPath);
-            execSync(`ffmpeg -i ${tmpVideoPath} -c:v libx264 -profile:v main -level 4.0 -preset fast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 128k -r 30 -vf "scale=1080:1920" -movflags +faststart ${videoPath}`);
+            execSync(`ffmpeg -y -i ${tmpVideoPath} -c:v libx264 -profile:v main -level 4.0 -preset fast -crf 23 -pix_fmt yuv420p -g 60 -bf 2 -maxrate 5M -bufsize 10M -c:a aac -b:a 128k -r 30 -vf "scale=1080:1920" -movflags +faststart ${videoPath}`);
             fs.unlinkSync(tmpVideoPath);
             console.log('   faststart & Instagram optimization applied successfully.');
         }
         catch (e) {
-            console.error('   Failed to apply faststart. Proceeding with original video.', e);
+            console.error('   Failed to apply optimized encoding. Using raw output.', e);
             if (fs.existsSync(tmpVideoPath)) {
                 fs.renameSync(tmpVideoPath, videoPath);
             }

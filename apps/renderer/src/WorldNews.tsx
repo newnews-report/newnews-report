@@ -10,6 +10,7 @@ interface WorldNewsProps {
     logoFrames?: number;
     audioPaths?: { hook: string; body: string; outro: string };
     imageUrls?: string[];
+    scriptText?: { hook: string; body: string; outro: string };
 }
 
 export const WorldNews: React.FC<WorldNewsProps> = ({
@@ -17,6 +18,7 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
     targetPlatform,
     audioPaths,
     imageUrls = [],
+    scriptText,
     hookFrames = 0,
     bodyFrames = 0,
     outroFrames = 0,
@@ -42,23 +44,110 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
     const currentImageUrl = imageUrls[imageIndex % imageUrls.length] || '';
     const scale = interpolate(frame % imageDuration, [0, imageDuration], [1, 1.1]);
 
+    // Subtitle Component - Impact Highlight Style (Sentence-based)
+    const DynamicSubtitles: React.FC<{ text: string; durationInFrames: number }> = ({ text, durationInFrames }) => {
+        if (!text || durationInFrames <= 0) return null;
+
+        // Clean up and split text into sentence-level chunks
+        const cleanText = text.replace(/[\n\r]+/g, ' ').trim();
+        // Split by punctuation but keep it, then group into readable chunks
+        const sentences = cleanText.split(/([.!?]\s+)/).filter(s => s.trim().length > 0);
+        const chunks: string[] = [];
+        let currentChunk = "";
+
+        for (let i = 0; i < sentences.length; i++) {
+            currentChunk += sentences[i];
+            // If the chunk is long enough or it's the end, push it
+            if (currentChunk.length > 30 || i === sentences.length - 1) {
+                chunks.push(currentChunk.trim());
+                currentChunk = "";
+            }
+        }
+
+        // Fallback: if no sentences were detected or chunks are empty, use word-based backup but bigger groups
+        if (chunks.length === 0) {
+            const words = cleanText.split(' ').filter(w => w.length > 0);
+            let tempGroup = [];
+            for (let i = 0; i < words.length; i++) {
+                tempGroup.push(words[i]);
+                if (tempGroup.length >= 6 || i === words.length - 1) {
+                    chunks.push(tempGroup.join(' '));
+                    tempGroup = [];
+                }
+            }
+        }
+
+        const totalChars = chunks.join('').length;
+        let startFrameAcc = 0;
+
+        return (
+            <AbsoluteFill style={{
+                justifyContent: 'flex-end',
+                alignItems: 'center',
+                paddingBottom: 40, // Reduced padding since it's in the dedicated area
+                zIndex: 50
+            }}>
+                {chunks.map((chunk, index) => {
+                    const chunkCharCount = chunk.replace(/\s/g, '').length;
+                    const chunkDuration = Math.max(25, Math.floor((chunkCharCount / totalChars) * durationInFrames));
+                    const chunkStart = startFrameAcc;
+                    startFrameAcc += chunkDuration;
+                    const finalDuration = index === chunks.length - 1 ? durationInFrames - chunkStart : chunkDuration;
+
+                    return (
+                        <Sequence key={index} from={chunkStart} durationInFrames={finalDuration}>
+                            <div style={{
+                                width: '100%',
+                                display: 'flex',
+                                justifyContent: 'center',
+                                padding: '0 40px'
+                            }}>
+                                <span style={{
+                                    fontSize: 58,
+                                    fontWeight: 900,
+                                    color: '#FFFFFF',
+                                    textAlign: 'center',
+                                    padding: '10px 20px',
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'keep-all',
+                                    textShadow: '2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000',
+                                    lineHeight: 1.2,
+                                    maxWidth: '100%'
+                                }}>
+                                    {chunk}
+                                </span>
+                            </div>
+                        </Sequence>
+                    );
+                })}
+            </AbsoluteFill>
+        );
+    };
+
     return (
         <AbsoluteFill style={{ backgroundColor: '#000', fontFamily: 'Inter, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif' }}>
-            {/* Background Image with Ken Burns */}
-            {currentImageUrl && (
-                <Img src={resolveAssetUrl(currentImageUrl)} style={{
-                    width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${scale})`
+            {/* Background Image Container - Reduced Height to 72% */}
+            <AbsoluteFill style={{ height: '72%', overflow: 'hidden' }}>
+                {currentImageUrl && (
+                    <Img src={resolveAssetUrl(currentImageUrl)} style={{
+                        width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${scale})`
+                    }} />
+                )}
+                {/* Cinematic Gradient Overlay for Image only */}
+                <AbsoluteFill style={{
+                    background: 'linear-gradient(rgba(0,0,0,0.4), transparent 20%, transparent 80%, rgba(0,0,0,0.6))'
                 }} />
-            )}
+            </AbsoluteFill>
 
-            {/* Cinematic Gradient Overlay */}
-            <AbsoluteFill style={{
-                background: 'linear-gradient(rgba(0,0,0,0.6), transparent 20%, transparent 80%, rgba(0,0,0,0.8))'
-            }} />
+            {/* Dedicated Subtitle Area (Bottom 28%) */}
+            <AbsoluteFill style={{ top: '72%', height: '28%', backgroundColor: '#000', borderTop: '4px solid #333' }}>
+                {/* Subtitles will be rendered here by AbsoluteFill inside DynamicSubtitles */}
+            </AbsoluteFill>
 
             {/* 1. Hook Phase: Premium Thumbnail Text Design */}
             {frame < hookEnd && (
                 <AbsoluteFill style={{
+                    height: '72%', // Keep it within the image area
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'center',
@@ -66,9 +155,8 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
                     padding: 40,
                     zIndex: 10
                 }}>
-                    {/* Floating Headline Label */}
                     <div style={{
-                        backgroundColor: '#FFD700', // Warning Yellow
+                        backgroundColor: '#FFD700',
                         color: 'black',
                         padding: '8px 30px',
                         fontSize: 38,
@@ -84,7 +172,6 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
                         {targetPlatform?.toUpperCase() || "NEWS"} FOCUS
                     </div>
 
-                    {/* Main Impactful Thumbnail Text */}
                     <div style={{
                         position: 'relative',
                         backgroundColor: 'rgba(0,0,0,0.9)',
@@ -107,57 +194,68 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
                             {thumbnailText || "지금 난리난 뉴스"}
                         </div>
                     </div>
-
-                    {/* Accent Underline Animation */}
-                    <div style={{
-                        marginTop: 30,
-                        width: interpolate(frame, [10, 25], [0, 400], { extrapolateRight: 'clamp' }),
-                        height: 6,
-                        backgroundColor: '#FFD700',
-                        borderRadius: 10,
-                        boxShadow: '0 0 20px rgba(255,215,0,0.6)'
-                    }} />
                 </AbsoluteFill>
             )}
 
-            {/* 2. Body Phase: Content Breakdown */}
+            {/* 2. Body Phase: Content Breakdown Ticker */}
             {frame >= hookEnd && frame < bodyEnd && (
-                <AbsoluteFill>
-                    {/* Bottom Ticker/Label */}
+                <AbsoluteFill style={{ height: '72%' }}>
                     <div style={{
                         position: 'absolute',
-                        bottom: 120,
+                        bottom: 0,
                         left: 0,
                         width: '100%',
                         backgroundColor: '#0056b3',
                         color: 'white',
-                        padding: '20px 40px',
-                        fontSize: 45,
+                        padding: '12px 30px',
+                        fontSize: 38,
                         fontWeight: 800,
                         display: 'flex',
                         alignItems: 'center',
-                        gap: 20
+                        gap: 15,
+                        zIndex: 20
                     }}>
-                        <span style={{ backgroundColor: 'white', color: '#0056b3', padding: '4px 12px', borderRadius: 4, fontSize: 30 }}>LIVE</span>
-                        {thumbnailText || '오늘의 핵심 브리핑'}
+                        <span style={{ backgroundColor: 'white', color: '#0056b3', padding: '2px 8px', borderRadius: 4, fontSize: 24 }}>LIVE</span>
+                        <div style={{ overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                            {thumbnailText || '오늘의 핵심 브리핑'}
+                        </div>
                     </div>
                 </AbsoluteFill>
             )}
 
+            {/* Subtitles Overlay - Targeted at bottom area */}
+            <AbsoluteFill style={{ top: '72%', height: '28%', zIndex: 100 }}>
+                {scriptText?.hook && (
+                    <Sequence from={0} durationInFrames={hookFrames}>
+                        <DynamicSubtitles text={scriptText.hook} durationInFrames={hookFrames} />
+                    </Sequence>
+                )}
+                {scriptText?.body && (
+                    <Sequence from={hookEnd} durationInFrames={bodyFrames}>
+                        <DynamicSubtitles text={scriptText.body} durationInFrames={bodyFrames} />
+                    </Sequence>
+                )}
+                {scriptText?.outro && (
+                    <Sequence from={bodyEnd} durationInFrames={outroFrames}>
+                        <DynamicSubtitles text={scriptText.outro} durationInFrames={outroFrames} />
+                    </Sequence>
+                )}
+            </AbsoluteFill>
+
             {/* 3. Outro Phase */}
             {frame >= bodyEnd && frame < outroEnd && (
-                <AbsoluteFill style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.5)' }}>
+                <AbsoluteFill style={{ height: '72%', display: 'flex', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10 }}>
                     <div style={{
-                        fontSize: 80,
+                        fontSize: 70,
                         fontWeight: 900,
                         color: 'white',
                         textAlign: 'center',
                         backgroundColor: '#000',
-                        padding: '40px 60px',
-                        borderLeft: '15px solid #ff0000'
+                        padding: '30px 50px',
+                        borderLeft: '12px solid #ff0000'
                     }}>
                         여러분의 생각은?<br />
-                        <span style={{ fontSize: 50, color: '#aaa' }}>댓글로 알려주세요!</span>
+                        <span style={{ fontSize: 40, color: '#aaa' }}>댓글로 알려주세요!</span>
                     </div>
                 </AbsoluteFill>
             )}

@@ -18,6 +18,7 @@ const WorldNews = ({
   targetPlatform,
   audioPaths,
   imageUrls = [],
+  scriptText,
   hookFrames = 0,
   bodyFrames = 0,
   outroFrames = 0,
@@ -37,17 +38,79 @@ const WorldNews = ({
   const imageIndex = Math.floor(frame / imageDuration);
   const currentImageUrl = imageUrls[imageIndex % imageUrls.length] || "";
   const scale = (0,esm.interpolate)(frame % imageDuration, [0, imageDuration], [1, 1.1]);
+  const DynamicSubtitles = ({ text, durationInFrames: durationInFrames2 }) => {
+    if (!text || durationInFrames2 <= 0) return null;
+    const cleanText = text.replace(/[\n\r]+/g, " ").trim();
+    const sentences = cleanText.split(/([.!?]\s+)/).filter((s) => s.trim().length > 0);
+    const chunks = [];
+    let currentChunk = "";
+    for (let i = 0; i < sentences.length; i++) {
+      currentChunk += sentences[i];
+      if (currentChunk.length > 30 || i === sentences.length - 1) {
+        chunks.push(currentChunk.trim());
+        currentChunk = "";
+      }
+    }
+    if (chunks.length === 0) {
+      const words = cleanText.split(" ").filter((w) => w.length > 0);
+      let tempGroup = [];
+      for (let i = 0; i < words.length; i++) {
+        tempGroup.push(words[i]);
+        if (tempGroup.length >= 6 || i === words.length - 1) {
+          chunks.push(tempGroup.join(" "));
+          tempGroup = [];
+        }
+      }
+    }
+    const totalChars = chunks.join("").length;
+    let startFrameAcc = 0;
+    return /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: {
+      justifyContent: "flex-end",
+      alignItems: "center",
+      paddingBottom: 40,
+      // Reduced padding since it's in the dedicated area
+      zIndex: 50
+    }, children: chunks.map((chunk, index) => {
+      const chunkCharCount = chunk.replace(/\s/g, "").length;
+      const chunkDuration = Math.max(25, Math.floor(chunkCharCount / totalChars * durationInFrames2));
+      const chunkStart = startFrameAcc;
+      startFrameAcc += chunkDuration;
+      const finalDuration = index === chunks.length - 1 ? durationInFrames2 - chunkStart : chunkDuration;
+      return /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: chunkStart, durationInFrames: finalDuration, children: /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
+        width: "100%",
+        display: "flex",
+        justifyContent: "center",
+        padding: "0 40px"
+      }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { style: {
+        fontSize: 58,
+        fontWeight: 900,
+        color: "#FFFFFF",
+        textAlign: "center",
+        padding: "10px 20px",
+        whiteSpace: "pre-wrap",
+        wordBreak: "keep-all",
+        textShadow: "2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000",
+        lineHeight: 1.2,
+        maxWidth: "100%"
+      }, children: chunk }) }) }, index);
+    }) });
+  };
   return /* @__PURE__ */ (0,jsx_runtime.jsxs)(esm.AbsoluteFill, { style: { backgroundColor: "#000", fontFamily: 'Inter, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif' }, children: [
-    currentImageUrl && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Img, { src: resolveAssetUrl(currentImageUrl), style: {
-      width: "100%",
-      height: "100%",
-      objectFit: "cover",
-      transform: `scale(${scale})`
-    } }),
-    /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: {
-      background: "linear-gradient(rgba(0,0,0,0.6), transparent 20%, transparent 80%, rgba(0,0,0,0.8))"
-    } }),
+    /* @__PURE__ */ (0,jsx_runtime.jsxs)(esm.AbsoluteFill, { style: { height: "72%", overflow: "hidden" }, children: [
+      currentImageUrl && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Img, { src: resolveAssetUrl(currentImageUrl), style: {
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+        transform: `scale(${scale})`
+      } }),
+      /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: {
+        background: "linear-gradient(rgba(0,0,0,0.4), transparent 20%, transparent 80%, rgba(0,0,0,0.6))"
+      } })
+    ] }),
+    /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { top: "72%", height: "28%", backgroundColor: "#000", borderTop: "4px solid #333" } }),
     frame < hookEnd && /* @__PURE__ */ (0,jsx_runtime.jsxs)(esm.AbsoluteFill, { style: {
+      height: "72%",
+      // Keep it within the image area
       display: "flex",
       flexDirection: "column",
       justifyContent: "center",
@@ -57,7 +120,6 @@ const WorldNews = ({
     }, children: [
       /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
         backgroundColor: "#FFD700",
-        // Warning Yellow
         color: "black",
         padding: "8px 30px",
         fontSize: 38,
@@ -90,45 +152,43 @@ const WorldNews = ({
         lineHeight: 1.15,
         wordBreak: "keep-all",
         textShadow: "0 0 15px rgba(255,255,255,0.1)"
-      }, children: thumbnailText || "\uC9C0\uAE08 \uB09C\uB9AC\uB09C \uB274\uC2A4" }) }),
-      /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
-        marginTop: 30,
-        width: (0,esm.interpolate)(frame, [10, 25], [0, 400], { extrapolateRight: "clamp" }),
-        height: 6,
-        backgroundColor: "#FFD700",
-        borderRadius: 10,
-        boxShadow: "0 0 20px rgba(255,215,0,0.6)"
-      } })
+      }, children: thumbnailText || "\uC9C0\uAE08 \uB09C\uB9AC\uB09C \uB274\uC2A4" }) })
     ] }),
-    frame >= hookEnd && frame < bodyEnd && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { children: /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
+    frame >= hookEnd && frame < bodyEnd && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { height: "72%" }, children: /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
       position: "absolute",
-      bottom: 120,
+      bottom: 0,
       left: 0,
       width: "100%",
       backgroundColor: "#0056b3",
       color: "white",
-      padding: "20px 40px",
-      fontSize: 45,
+      padding: "12px 30px",
+      fontSize: 38,
       fontWeight: 800,
       display: "flex",
       alignItems: "center",
-      gap: 20
+      gap: 15,
+      zIndex: 20
     }, children: [
-      /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { style: { backgroundColor: "white", color: "#0056b3", padding: "4px 12px", borderRadius: 4, fontSize: 30 }, children: "LIVE" }),
-      thumbnailText || "\uC624\uB298\uC758 \uD575\uC2EC \uBE0C\uB9AC\uD551"
+      /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { style: { backgroundColor: "white", color: "#0056b3", padding: "2px 8px", borderRadius: 4, fontSize: 24 }, children: "LIVE" }),
+      /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }, children: thumbnailText || "\uC624\uB298\uC758 \uD575\uC2EC \uBE0C\uB9AC\uD551" })
     ] }) }),
-    frame >= bodyEnd && frame < outroEnd && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { display: "flex", justifyContent: "center", alignItems: "center", backgroundColor: "rgba(0,0,0,0.5)" }, children: /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
-      fontSize: 80,
+    /* @__PURE__ */ (0,jsx_runtime.jsxs)(esm.AbsoluteFill, { style: { top: "72%", height: "28%", zIndex: 100 }, children: [
+      (scriptText == null ? void 0 : scriptText.hook) && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: 0, durationInFrames: hookFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(DynamicSubtitles, { text: scriptText.hook, durationInFrames: hookFrames }) }),
+      (scriptText == null ? void 0 : scriptText.body) && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: hookEnd, durationInFrames: bodyFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(DynamicSubtitles, { text: scriptText.body, durationInFrames: bodyFrames }) }),
+      (scriptText == null ? void 0 : scriptText.outro) && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: bodyEnd, durationInFrames: outroFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(DynamicSubtitles, { text: scriptText.outro, durationInFrames: outroFrames }) })
+    ] }),
+    frame >= bodyEnd && frame < outroEnd && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { height: "72%", display: "flex", justifyContent: "center", alignItems: "center", backgroundColor: "rgba(0,0,0,0.5)", zIndex: 10 }, children: /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
+      fontSize: 70,
       fontWeight: 900,
       color: "white",
       textAlign: "center",
       backgroundColor: "#000",
-      padding: "40px 60px",
-      borderLeft: "15px solid #ff0000"
+      padding: "30px 50px",
+      borderLeft: "12px solid #ff0000"
     }, children: [
       "\uC5EC\uB7EC\uBD84\uC758 \uC0DD\uAC01\uC740?",
       /* @__PURE__ */ (0,jsx_runtime.jsx)("br", {}),
-      /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { style: { fontSize: 50, color: "#aaa" }, children: "\uB313\uAE00\uB85C \uC54C\uB824\uC8FC\uC138\uC694!" })
+      /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { style: { fontSize: 40, color: "#aaa" }, children: "\uB313\uAE00\uB85C \uC54C\uB824\uC8FC\uC138\uC694!" })
     ] }) }),
     frame >= durationInFrames - logoFrames && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { display: "flex", justifyContent: "center", alignItems: "center", backgroundColor: "#0a1a3a" }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Img, { src: "http://localhost:4000/logo.png", style: {
       width: "60%",

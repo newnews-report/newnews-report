@@ -12,6 +12,11 @@ interface WorldNewsProps {
         outro: string;
     };
     imageUrls?: string[];
+    scriptText?: {
+        hook: string;
+        body: string;
+        outro: string;
+    };
 }
 export declare const WorldNews: React.FC<WorldNewsProps>;
 export {};

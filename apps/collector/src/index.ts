@@ -24,13 +24,13 @@ const FEEDS = [
     { id: 'naver-world', url: 'https://news.naver.com/section/104', category: 'world' },
 ];
 
-function isWithin12Hours(timeText: string): boolean {
+function isWithin6Hours(timeText: string): boolean {
     const cleanTime = timeText.replace(/\s+/g, '');
     if (!cleanTime) return true; // Default to true for headlines on section pages
     if (cleanTime.includes('분전')) return true;
     if (cleanTime.includes('시간전')) {
         const hours = parseInt(cleanTime.replace(/[^0-9]/g, ''));
-        return isNaN(hours) ? true : hours <= 12;
+        return isNaN(hours) ? true : hours <= 6;
     }
     if (cleanTime.includes('일전') || cleanTime.includes('어제')) return false;
     return true; // Assume recent if unknown format on section page
@@ -99,8 +99,8 @@ const worker = new Worker('collect', async job => {
                 }
                 seenTitles.add(titleKey);
 
-                // Recency filter (12h)
-                if (!isWithin12Hours(timeText)) {
+                // Recency filter (6h)
+                if (!isWithin6Hours(timeText)) {
                     console.log(`- Skip: Old news (${timeText}) - ${title.substring(0, 15)}...`);
                     continue;
                 }

@@ -6,7 +6,7 @@
     "scripts": {
         "dev": "remotion preview src/index.ts",
         "worker": "tsx watch src/worker.ts",
-        "bundle": "remotion bundle src/index.ts dist/bundle.js",
+        "bundle": "remotion bundle src/index.ts build",
         "build": "tsc && npm run bundle"
     },
     "dependencies": {

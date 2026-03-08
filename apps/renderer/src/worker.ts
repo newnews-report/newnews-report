@@ -17,7 +17,7 @@ const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', 
 // Setup paths relative to the renderer app root
 const appDir = path.resolve(process.env.APP_DIR || '.');
 const outDir = path.resolve(appDir, 'out');
-const buildDir = path.resolve(appDir, 'build');
+const buildDir = path.resolve(appDir, 'build'); // Reverted from 'bundle-out' to 'build'
 
 if (!fs.existsSync(outDir)) {
     fs.mkdirSync(outDir, { recursive: true });
@@ -227,7 +227,12 @@ const worker = new Worker('render', async job => {
                 bodyFrames,
                 outroFrames,
                 logoFrames,
-                audioPaths
+                audioPaths,
+                scriptText: {
+                    hook: script.hook,
+                    body: script.body,
+                    outro: script.outro
+                }
             }
         } as any);
         console.log('   Composition found:', composition.id);
@@ -254,7 +259,12 @@ const worker = new Worker('render', async job => {
                 bodyFrames,
                 outroFrames,
                 logoFrames,
-                audioPaths
+                audioPaths,
+                scriptText: {
+                    hook: script.hook,
+                    body: script.body,
+                    outro: script.outro
+                }
             },
             onProgress: (p: any) => {
                 const progress = typeof p === 'number' ? p : (p?.progress ?? 0);

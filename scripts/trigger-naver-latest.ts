@@ -22,7 +22,7 @@ async function run() {
         orderBy: {
             createdAt: 'desc'
         },
-        take: 3
+        take: 5
     });
 
     if (sources.length === 0) {
@@ -41,7 +41,7 @@ async function run() {
         console.log(`[${i + 1}/${sources.length}] 큐 등록 완료: ${s.title}`);
     }
 
-    console.log('\n✅ 3개 최신 네이버 뉴스 영상 제작 프로세스 시작!');
+    console.log('\n✅ 5개 최신 네이버 뉴스 영상 제작 프로세스 시작!');
     process.exit(0);
 }
 

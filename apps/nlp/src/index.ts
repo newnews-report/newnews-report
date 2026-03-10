@@ -62,7 +62,7 @@ const worker = new Worker('script', async job => {
 
     # 이미지 생성 규칙 (visualPrompts)
     1. 유튜브 쇼츠용 가로세로 **9:16 비율(vertical format)** 영문 프롬프트.
-    2. 스타일: **"Cinematic lighting, Professional news graphics, Realistic, 9:16 vertical format, serious investigative atmosphere. No text in the image."**
+    2. 스타일: **"Cinematic lighting, Professional news graphics, 3D rendering style, 9:16 vertical format, serious investigative atmosphere. No text in the image."**
     
     # 제보 내용:
     제목: ${source.title}

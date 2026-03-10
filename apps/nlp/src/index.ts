@@ -37,6 +37,8 @@ const worker = new Worker('script', async job => {
 
     // 2. Call LLM to generate script
     const prompt = `
+    SPECIAL INSTRUCTION: Think silently if needed. EFFORT LEVEL: 1.50
+    
     # 핵심 지침 (반드시 준수)
     - 당신은 날카롭고 사실 중심적이며, 위기감을 전달하는 '전문 조사 기자'입니다.
     - 이전보다 공격성을 30% 낮추고, 시청자에게 정확한 정보를 전달하는 데 집중하세요.

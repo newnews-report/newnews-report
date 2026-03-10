@@ -169,7 +169,7 @@ const worker = new Worker('render', async job => {
 
                 console.log(`   나노 바나나 모델로 이미지 ${index} 생성 중: ${visualPrompt.substring(0, 50)}...`);
 
-                const refinedPrompt = `Produce a high-quality, cinematic news background image. Professional broadcast aesthetic, 9:16 aspect ratio, realistic and vibrant. No text or logos. Topic: ${visualPrompt}`;
+                const refinedPrompt = `SPECIAL INSTRUCTION: Think silently if needed. EFFORT LEVEL: 1.50. Produce a high-quality, cinematic news background image. Professional broadcast aesthetic, 9:16 aspect ratio, realistic and vibrant. No text or logos. Topic: ${visualPrompt}`;
 
                 try {
                     const response = await axios.post(

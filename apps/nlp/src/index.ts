@@ -18,7 +18,7 @@ console.log('Using Gemini API Key starts with:', process.env.GEMINI_API_KEY?.sub
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 const model = genAI.getGenerativeModel({
-    model: "gemini-2.0-flash",
+    model: "gemini-2.5-flash",
 });
 
 const worker = new Worker('script', async job => {

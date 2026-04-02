@@ -54,7 +54,6 @@ const worker = new Worker('render', async (job) => {
         }
         // --- AI Asset Fetching ---
         const audioPaths = { hook: '', body: '', outro: '' };
-        const imageBgPath = path.resolve(`./out/${entityId}_bg.jpg`);
         console.log('3. Fetching AI Assets (TTS & Gemini Image)...');
         // Randomly pick between Female (A) and Male (C) voice
         const voiceNames = ['ko-KR-Neural2-A', 'ko-KR-Neural2-C'];
@@ -93,7 +92,7 @@ const worker = new Worker('render', async (job) => {
         let targetPlatform = 'shorts';
         let imageUrls = [];
         let hookFrames = 0, bodyFrames = 1350, outroFrames = 0;
-        const logoFrames = 90; // 3 seconds at 30fps
+        const logoFrames = 150; // 5 seconds — 구독 CTA 노출
         try {
             // 1. Hook TTS (2 seconds max)
             audioPaths.hook = await generateTTS(script.hook, 'hook');
@@ -153,7 +152,10 @@ const worker = new Worker('render', async (job) => {
                     const response = await axios.post(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${GEMINI_API_KEY}`, {
                         contents: [{
                                 parts: [{ text: refinedPrompt }]
-                            }]
+                            }],
+                        generationConfig: {
+                            responseModalities: ['TEXT', 'IMAGE']
+                        }
                     }, { headers: { 'Content-Type': 'application/json' } });
                     if (response.data && response.data.candidates && response.data.candidates[0].content.parts) {
                         const parts = response.data.candidates[0].content.parts;
@@ -245,8 +247,9 @@ const worker = new Worker('render', async (job) => {
         });
         // Apply Optimized Encoding for Instagram/web (moves moov atom to front, sets profile, bitrate, etc.)
         console.log('4.5. Applying ffmpeg optimization for Instagram compatibility...');
+        const ffmpegBin = process.env.FFMPEG_PATH || 'ffmpeg';
         try {
-            execSync(`ffmpeg -y -i ${tmpVideoPath} -c:v libx264 -profile:v main -level 4.0 -preset fast -crf 23 -pix_fmt yuv420p -g 60 -bf 2 -maxrate 5M -bufsize 10M -c:a aac -b:a 128k -r 30 -vf "scale=1080:1920" -movflags +faststart ${videoPath}`);
+            execSync(`"${ffmpegBin}" -y -i "${tmpVideoPath}" -c:v libx264 -profile:v main -level 4.0 -preset fast -crf 23 -pix_fmt yuv420p -g 60 -bf 2 -maxrate 5M -bufsize 10M -c:a aac -b:a 128k -r 30 -vf "scale=1080:1920" -movflags +faststart "${videoPath}"`);
             fs.unlinkSync(tmpVideoPath);
             console.log('   faststart & Instagram optimization applied successfully.');
         }

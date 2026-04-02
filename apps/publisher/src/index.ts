@@ -1,127 +1,234 @@
-import { Worker, Queue } from 'bullmq';
+import { Worker } from 'bullmq';
 import Redis from 'ioredis';
 import { PrismaClient } from '@news-pipeline/db';
-import { uploadToYouTube } from './adapters/youtube.js';
-import { uploadToInstagram } from './adapters/instagram.js';
-import { uploadToTikTok } from './adapters/tiktok.js';
+import axios from 'axios';
+import { uploadToYouTube, postComment, addToPlaylist, generateSRT, uploadCaptions } from './adapters/youtube.js';
 
 const prisma = new PrismaClient();
 const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', {
     maxRetriesPerRequest: null,
 });
 
-const worker = new Worker('publish', async job => {
+/**
+ * Gemini REST API로 유튜브 메타데이터(제목, 설명, 첫 댓글) 생성
+ */
+type YouTubeCategory = 'economy' | 'politics' | 'society' | 'world' | 'tech';
+
+interface YouTubeMetadata {
+    title: string;
+    description: string;
+    comment: string;
+    tags: string[];
+    category: YouTubeCategory;
+}
+
+async function generateYouTubeMetadata(script: {
+    hook: string;
+    body: string;
+    outro: string;
+    hashtags: string[];
+}): Promise<YouTubeMetadata> {
+    const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+    if (!GEMINI_API_KEY) throw new Error('GEMINI_API_KEY 미설정');
+
+    const tagStr = script.hashtags.map(t => t.startsWith('#') ? t : `#${t}`).join(' ');
+
+    const prompt = `당신은 한국 뉴스 유튜브 채널의 전문 SEO 콘텐츠 매니저입니다.
+아래 뉴스 쇼츠 대본을 바탕으로 유튜브 업로드 메타데이터를 JSON으로 생성하세요.
+
+[대본]
+훅: ${script.hook}
+본문: ${script.body}
+아웃트로: ${script.outro}
+기존 해시태그: ${tagStr}
+
+[요구사항]
+1. title: 클릭률 높은 한국어 제목 (최대 60자, #shorts 절대 포함 금지)
+   - 이모지 1개 포함
+   - 숫자/퍼센트 적극 활용 (예: "3일 만에 5% 급락")
+   - 속보/긴급 뉴스일 경우 [속보] 또는 [긴급] 접두사 사용
+   - 모바일에서 잘리지 않도록 핵심 키워드를 앞쪽에 배치
+
+2. description: 유튜브 설명란 (다음 순서로 정확히 작성)
+   - 해시태그 3개 (가장 중요한 검색 키워드, 예: #환율폭등 #경제위기 #한국경제)
+   - 빈 줄
+   - 핵심 요약 2문장 (검색 키워드를 자연스럽게 포함)
+   - 빈 줄
+   - 본문 핵심 내용 2~3줄
+   - 빈 줄
+   - "🔔 구독하고 매일 핵심 뉴스를 가장 빠르게 받아보세요."
+   - 빈 줄
+   - 나머지 해시태그: ${tagStr} #뉴스 #한국뉴스 #오늘의뉴스
+
+3. comment: 시청자 토론을 유도하는 채널 운영자 첫 댓글 (60~90자, 질문+이모지, 찬반 또는 의견 묻기)
+
+4. tags: 이 영상의 실제 내용에 특화된 검색 태그 8~12개 배열
+   - 구체적 키워드 사용 (예: "원달러환율", "코스피폭락", "유가급등", "기준금리인상")
+   - 일반 태그("뉴스", "한국뉴스")는 포함하지 말 것 — 자동 추가됨
+   - 각 태그는 # 없이 순수 텍스트로
+
+5. category: 뉴스 카테고리 — 반드시 다음 중 하나: "economy", "politics", "society", "world", "tech"
+
+반드시 아래 JSON 형식만 출력하세요 (다른 텍스트 없이):
+{
+  "title": "...",
+  "description": "...",
+  "comment": "...",
+  "tags": ["태그1", "태그2", "..."],
+  "category": "economy"
+}`;
+
+    const response = await axios.post(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+        { contents: [{ parts: [{ text: prompt }] }] },
+        { headers: { 'Content-Type': 'application/json' } }
+    );
+
+    const raw = response.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error(`Gemini 응답에서 JSON 파싱 실패: ${raw.slice(0, 200)}`);
+
+    const parsed = JSON.parse(jsonMatch[0]);
+
+    // Validate and normalize category
+    const validCategories: YouTubeCategory[] = ['economy', 'politics', 'society', 'world', 'tech'];
+    if (!validCategories.includes(parsed.category)) {
+        parsed.category = 'society'; // safe default
+    }
+
+    // Ensure tags is an array
+    if (!Array.isArray(parsed.tags)) {
+        parsed.tags = [];
+    }
+
+    return parsed as YouTubeMetadata;
+}
+
+new Worker('publish', async job => {
     const { entityId, format } = job.data;
-    console.log(`Publishing video for render: ${entityId} (Format: ${format})`);
+    console.log(`\n📤 퍼블리싱 시작: render=${entityId} format=${format}`);
 
     const render = await prisma.render.findUnique({
         where: { id: entityId },
-        include: { script: true }
+        include: { script: true },
     });
-    if (!render) return;
+    if (!render) {
+        console.error('Render 레코드 없음:', entityId);
+        return;
+    }
 
-    if (format === 'short') {
-        // --- MULTI-PLATFORM STRATEGY (4:3:3) ---
-        // Fetch all renders for this group to determine the index
-        const groupRenders = await prisma.render.findMany({
-            where: { script: { groupId: render.script.groupId } },
-            orderBy: { createdAt: 'asc' }
-        });
-        const index = groupRenders.findIndex(r => r.id === render.id);
-        const count = groupRenders.length;
+    if (format !== 'short') {
+        console.log(`format='${format}' — 현재 short만 지원합니다.`);
+        return;
+    }
 
-        // Parse platform-specific data stored in disclaimer
-        let platformData: any = {};
+    try {
+        const script = render.script;
+        const hashtags = (script.hashtags as string[]) || [];
+
+        // 1. Gemini로 SEO 최적화 메타데이터 생성
+        console.log('1. YouTube 메타데이터 생성 중 (Gemini)...');
+        let title: string;
+        let description: string;
+        let comment: string;
+        let videoTags: string[];
+        let category: YouTubeCategory = 'society';
+
         try {
-            platformData = JSON.parse(render.script.disclaimer || '{}');
-        } catch (e) { }
-
-        const hooks = platformData.hooks || { tiktok: render.script.hook, reels: render.script.hook, shorts: render.script.hook };
-        const thumbnailText = platformData.thumbnailText || "Breaking News";
-
-        let platform = 'youtube';
-        let targetHook = hooks.shorts;
-
-        if (index < 5) {
-            platform = 'youtube';
-            targetHook = hooks.shorts;
-        } else {
-            platform = 'instagram';
-            targetHook = hooks.reels;
-        }
-
-        console.log(`Multi-platform selection: [${platform}] for index ${index} (Hook: ${targetHook.substring(0, 30)}...)`);
-
-        if (platform === 'instagram') {
-            try {
-                console.log('Uploading to Instagram Reels...');
-                const igToken = process.env.META_ACCESS_TOKEN;
-                const igId = process.env.INSTAGRAM_ACCOUNT_ID;
-                if (igToken && igId) {
-                    const hashtags = (render.script.hashtags as string[]).map(t => t.startsWith('#') ? t : `#${t}`).join(' ');
-                    const fullCaption = `${targetHook}\n\n${render.script.body}\n\n${hashtags}`;
-                    await uploadToInstagram(igToken, igId, render.videoPath, fullCaption);
-                    await prisma.publish.create({ data: { renderId: render.id, platform: 'instagram', status: 'published' } });
-                }
-            } catch (err: any) {
-                console.error('Instagram upload failed:', err);
-                await prisma.publish.create({ data: { renderId: render.id, platform: 'instagram', status: 'failed', errorMessage: err.message } });
-            }
-        } else if (platform === 'youtube') {
-            try {
-                console.log('Uploading to YouTube Shorts...');
-                const ytTags = (render.script.hashtags as string[]).map(t => t.startsWith('#') ? t : `#${t}`);
-                await uploadToYouTube(render.videoPath, {
-                    title: (targetHook || 'Breaking News').substring(0, 80) + ' #shorts',
-                    description: `${render.script.body}\n\n${ytTags.join(' ')}`,
-                    tags: ytTags,
-                });
-                await prisma.publish.create({ data: { renderId: render.id, platform: 'youtube', status: 'published' } });
-            } catch (err: any) {
-                console.error('YouTube upload failed:', err);
-                await prisma.publish.create({ data: { renderId: render.id, platform: 'youtube', status: 'failed', errorMessage: err.message } });
-            }
-        } else if (platform === 'tiktok') {
-            try {
-                console.log('Uploading to TikTok (Skipping real API call since creds missing, logging success)...');
-                // Mock TikTok successful publish record since credentials are not yet added
-                await prisma.publish.create({ data: { renderId: render.id, platform: 'tiktok', status: 'published' } });
-            } catch (err) { console.error('TikTok upload failed:', err); }
-        }
-
-        // --- Cleanup Logic ---
-        if (index === count - 1) {
-            console.log(`🎉 Final video (${count}th) published! Cleaning up all media files...`);
-            try {
-                const rendererOut = '/app/apps/renderer/out';
-                // Only delete within the docker container context if applicable, or just log
-                // execSync(`rm -rf ${rendererOut}/*`); 
-                console.log('Cleanup triggered for Renderer output folder.');
-            } catch (e) {
-                console.error('Cleanup failed:', e);
-            }
-        }
-    } else if (format === 'long') {
-        // --- LONG FORM: Main YouTube Channel ---
-        try {
-            console.log('Uploading LONG FORM compilation to YouTube...');
-            await uploadToYouTube(render.videoPath, {
-                title: 'Daily World News Compilation - ' + new Date().toISOString().split('T')[0],
-                // render.renderLog contains the FFmpeg chapter timestamps from the Merger
-                description: render.renderLog || 'News Compilation',
-                tags: ['#worldnews', '#daily', '#compilation'],
+            const meta = await generateYouTubeMetadata({
+                hook: script.hook,
+                body: script.body,
+                outro: script.outro,
+                hashtags,
             });
-            await prisma.publish.create({ data: { renderId: render.id, platform: 'youtube', status: 'published' } });
+            title = meta.title.substring(0, 60);
+            description = meta.description;
+            comment = meta.comment;
+            // Merge Gemini-specific tags with base tags (no duplicates)
+            const baseTags = ['뉴스', '한국뉴스', '오늘의뉴스', 'shorts'];
+            videoTags = [...new Set([...meta.tags, ...baseTags])];
+            category = meta.category;
+            console.log(`   제목: ${title}`);
+            console.log(`   태그 (${videoTags.length}개): ${videoTags.join(', ')}`);
+            console.log(`   카테고리: ${category}`);
+            console.log(`   댓글: ${comment}`);
         } catch (err: any) {
-            console.error('Long form upload failed:', err);
-            await prisma.publish.create({ data: { renderId: render.id, platform: 'youtube', status: 'failed', errorMessage: err.message } });
+            console.warn('   Gemini 실패, NLP seoTitle/기본값 사용:', err.message);
+            // NLP에서 생성한 seoTitle이 있으면 우선 사용
+            let seoTitle = '';
+            try { seoTitle = JSON.parse(script.disclaimer || '{}').seoTitle || ''; } catch {}
+            title = (seoTitle || script.hook).substring(0, 90);
+            const tagStr = hashtags.map(t => t.startsWith('#') ? t : `#${t}`).join(' ');
+            description = `📌 오늘의 핵심 뉴스\n\n${script.hook}\n\n${script.body}\n\n💬 여러분의 생각을 댓글로 알려주세요!\n🔔 구독 + 알림 설정으로 매일 핵심 뉴스를 가장 빠르게 받아보세요.\n\n${tagStr} #뉴스 #한국뉴스 #쇼츠 #오늘의뉴스`;
+            comment = `여러분은 이 뉴스를 어떻게 생각하시나요? 댓글로 의견을 남겨주세요! 💬`;
+            videoTags = [...hashtags, '뉴스', '한국뉴스', '오늘의뉴스', '쇼츠'];
         }
+
+        // 2. YouTube 업로드
+        console.log('2. YouTube 업로드 중...');
+        const videoId = await uploadToYouTube(render.videoPath, { title, description, tags: videoTags });
+
+        // 3. 재생목록에 추가
+        console.log('3. 재생목록 추가 중...');
+        try {
+            await addToPlaylist(videoId, category);
+        } catch (err: any) {
+            console.warn('   재생목록 추가 실패 (업로드는 성공):', err.message);
+        }
+
+        // 4. 토론 유도 첫 댓글 게시
+        console.log('4. 첫 댓글 게시 중...');
+        try {
+            await postComment(videoId, comment);
+        } catch (err: any) {
+            console.warn('   댓글 게시 실패 (업로드는 성공):', err.message);
+        }
+
+        // 5. 한국어 SRT 자막 업로드 (SEO + 접근성)
+        console.log('5. 자막 업로드 중...');
+        try {
+            const totalDuration = render.durationSec || 60;
+            const srtContent = generateSRT(
+                { hook: script.hook, body: script.body, outro: script.outro },
+                {
+                    hookSec: totalDuration * 0.15,
+                    bodySec: totalDuration * 0.65,
+                    outroSec: totalDuration * 0.20,
+                },
+            );
+            await uploadCaptions(videoId, srtContent);
+        } catch (err: any) {
+            console.warn('   자막 업로드 실패 (영상 업로드는 성공):', err.message);
+        }
+
+        // 6. DB 기록
+        await prisma.publish.create({
+            data: {
+                renderId: render.id,
+                platform: 'youtube',
+                status: 'published',
+                errorMessage: `videoId: ${videoId}`,
+            },
+        });
+
+        console.log(`✅ 완료: https://youtu.be/${videoId}`);
+
+    } catch (err: any) {
+        console.error('❌ 업로드 실패:', err.message);
+        await prisma.publish.create({
+            data: {
+                renderId: render.id,
+                platform: 'youtube',
+                status: 'failed',
+                errorMessage: err.message,
+            },
+        });
     }
 
 }, {
     connection: connection as any,
-    lockDuration: 300000, // 5 minutes
-    stalledInterval: 300000,
+    lockDuration: 600_000,
+    stalledInterval: 300_000,
 });
 
-console.log('Publisher worker started');
+console.log('📤 Publisher worker 시작');

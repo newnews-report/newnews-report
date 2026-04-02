@@ -13,191 +13,260 @@ var jsx_runtime = __webpack_require__(1085);
 ;// ./src/WorldNews.tsx
 
 
+const SubtitleChunk = ({ text }) => {
+  const localFrame = (0,esm.useCurrentFrame)();
+  const slideY = (0,esm.interpolate)(localFrame, [0, 8], [20, 0], { extrapolateRight: "clamp" });
+  const opacity = (0,esm.interpolate)(localFrame, [0, 6], [0, 1], { extrapolateRight: "clamp" });
+  const chars = text.replace(/\s/g, "").length;
+  const fontSize = chars <= 10 ? 60 : chars <= 17 ? 54 : 48;
+  return /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: {
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    // 354px from bottom — clears the logo bar (340px) with a 14px gap
+    padding: "0 36px 354px 36px"
+  }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: { transform: `translateY(${slideY}px)`, opacity, textAlign: "center", maxWidth: "100%" }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { style: {
+    fontSize,
+    fontWeight: 900,
+    color: "#FFFFFF",
+    wordBreak: "keep-all",
+    lineHeight: 1.4,
+    display: "block",
+    whiteSpace: "pre-wrap",
+    // Stroke effect — no background box
+    textShadow: "2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 0 18px rgba(0,0,0,1)"
+  }, children: text }) }) });
+};
+function buildSubtitles(text, dur) {
+  if (!text || dur <= 0) return [];
+  const clean = text.replace(/[\n\r]+/g, " ").trim();
+  const chunks = [];
+  let start = 0;
+  for (let i = 0; i < clean.length; i++) {
+    const isDecimalDot = clean[i] === "." && i > 0 && /\d/.test(clean[i - 1]);
+    if (/[.!?。！？]/.test(clean[i]) && !isDecimalDot && (i + 1 >= clean.length || clean[i + 1] === " ")) {
+      const s = clean.slice(start, i + 1).trim();
+      if (s) chunks.push({ text: s, isSentence: true });
+      start = i + 2;
+    }
+  }
+  const tail = clean.slice(start).trim();
+  if (tail) chunks.push({ text: tail, isSentence: false });
+  if (!chunks.length) return [];
+  const weight = (c) => {
+    const h = (c.text.match(/[\uAC00-\uD7AF]/g) || []).length;
+    const l = (c.text.match(/[a-zA-Z]+/g) || []).length * 2;
+    const n = (c.text.match(/\d+/g) || []).reduce((a, v) => a + (v.length <= 2 ? 3 : v.length <= 4 ? 5 : 7), 0);
+    return Math.max(1, h + l + n + (c.isSentence ? 3 : 0));
+  };
+  const total = chunks.reduce((a, c) => a + weight(c), 0);
+  const MIN = 18;
+  let acc = 0;
+  return chunks.map((c, i) => {
+    const isLast = i === chunks.length - 1;
+    const raw = Math.round(weight(c) / total * dur);
+    const d = isLast ? Math.max(MIN, dur - acc) : Math.max(MIN, raw);
+    const f = acc;
+    acc += d;
+    return /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: f, durationInFrames: d, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(SubtitleChunk, { text: c.text }) }, i);
+  });
+}
 const WorldNews = ({
   thumbnailText,
-  targetPlatform,
   audioPaths,
   imageUrls = [],
+  captions = [],
   scriptText,
   hookFrames = 0,
+  ctaFrames = 0,
+  // CTA removed for better watch-through rate
   bodyFrames = 0,
   outroFrames = 0,
-  logoFrames = 90
+  logoFrames = 60,
+  thumbnailFrames = 0
 }) => {
   const frame = (0,esm.useCurrentFrame)();
   const { fps, durationInFrames } = (0,esm.useVideoConfig)();
-  const hookEnd = hookFrames;
-  const bodyEnd = hookEnd + bodyFrames;
+  const hookEnd = thumbnailFrames + hookFrames;
+  const ctaEnd = hookEnd + ctaFrames;
+  const bodyEnd = ctaEnd + bodyFrames;
   const outroEnd = bodyEnd + outroFrames;
-  const resolveAssetUrl = (assetPath) => {
-    if (!assetPath) return "";
-    if (assetPath.startsWith("http://") || assetPath.startsWith("https://")) return assetPath;
-    return `file://${assetPath}`;
-  };
-  const imageDuration = 5 * fps;
-  const imageIndex = Math.floor(frame / imageDuration);
-  const currentImageUrl = imageUrls[imageIndex % imageUrls.length] || "";
-  const scale = (0,esm.interpolate)(frame % imageDuration, [0, imageDuration], [1, 1.1]);
-  const DynamicSubtitles = ({ text, durationInFrames: durationInFrames2 }) => {
-    if (!text || durationInFrames2 <= 0) return null;
-    const cleanText = text.replace(/[\n\r]+/g, " ").trim();
-    const sentences = cleanText.split(/([.!?]\s+)/).filter((s) => s.trim().length > 0);
-    const chunks = [];
-    let currentChunk = "";
-    for (let i = 0; i < sentences.length; i++) {
-      currentChunk += sentences[i];
-      if (currentChunk.length > 30 || i === sentences.length - 1) {
-        chunks.push(currentChunk.trim());
-        currentChunk = "";
-      }
-    }
-    if (chunks.length === 0) {
-      const words = cleanText.split(" ").filter((w) => w.length > 0);
-      let tempGroup = [];
-      for (let i = 0; i < words.length; i++) {
-        tempGroup.push(words[i]);
-        if (tempGroup.length >= 6 || i === words.length - 1) {
-          chunks.push(tempGroup.join(" "));
-          tempGroup = [];
-        }
-      }
-    }
-    const totalChars = chunks.join("").length;
-    let startFrameAcc = 0;
-    return /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: {
-      justifyContent: "flex-end",
-      alignItems: "center",
-      paddingBottom: 40,
-      // Reduced padding since it's in the dedicated area
-      zIndex: 50
-    }, children: chunks.map((chunk, index) => {
-      const chunkCharCount = chunk.replace(/\s/g, "").length;
-      const chunkDuration = Math.max(25, Math.floor(chunkCharCount / totalChars * durationInFrames2));
-      const chunkStart = startFrameAcc;
-      startFrameAcc += chunkDuration;
-      const finalDuration = index === chunks.length - 1 ? durationInFrames2 - chunkStart : chunkDuration;
-      return /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: chunkStart, durationInFrames: finalDuration, children: /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
-        width: "100%",
-        display: "flex",
-        justifyContent: "center",
-        padding: "0 40px"
-      }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { style: {
-        fontSize: 58,
-        fontWeight: 900,
-        color: "#FFFFFF",
-        textAlign: "center",
-        padding: "10px 20px",
-        whiteSpace: "pre-wrap",
-        wordBreak: "keep-all",
-        textShadow: "2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000",
-        lineHeight: 1.2,
-        maxWidth: "100%"
-      }, children: chunk }) }) }, index);
-    }) });
-  };
+  const resolve = (p) => !p ? "" : p.startsWith("http") ? p : `file://${p}`;
+  const cf = Math.max(0, frame - thumbnailFrames);
+  const imgDur = 5 * fps;
+  const imgIdx = Math.floor(cf / imgDur);
+  const currentImg = imageUrls[imgIdx % Math.max(1, imageUrls.length)] || "";
+  const scale = frame < thumbnailFrames ? 1 : (0,esm.interpolate)(cf % imgDur, [0, imgDur], [1, 1.08]);
+  const thumbLines = (thumbnailText || "\uC624\uB298\uC758 \uB274\uC2A4").split("\n");
+  const maxLen = Math.max(...thumbLines.map((l) => l.length));
+  const thumbFs = maxLen <= 5 ? 130 : maxLen <= 7 ? 110 : 90;
+  const thumbEnter = thumbnailFrames > 0 ? Math.min(1, frame / 12) : 1;
+  const barLf = Math.max(0, frame - thumbnailFrames);
+  const barSlide = (0,esm.interpolate)(barLf, [0, 15], [-90, 0], { extrapolateRight: "clamp" });
+  const barFade = (0,esm.interpolate)(barLf, [0, 12], [0, 1], { extrapolateRight: "clamp" });
+  const inContent = frame >= thumbnailFrames && frame < durationInFrames - logoFrames;
   return /* @__PURE__ */ (0,jsx_runtime.jsxs)(esm.AbsoluteFill, { style: { backgroundColor: "#000", fontFamily: 'Inter, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif' }, children: [
-    /* @__PURE__ */ (0,jsx_runtime.jsxs)(esm.AbsoluteFill, { style: { height: "72%", overflow: "hidden" }, children: [
-      currentImageUrl && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Img, { src: resolveAssetUrl(currentImageUrl), style: {
-        width: "100%",
-        height: "100%",
-        objectFit: "cover",
-        transform: `scale(${scale})`
-      } }),
+    /* @__PURE__ */ (0,jsx_runtime.jsxs)(esm.AbsoluteFill, { style: { overflow: "hidden" }, children: [
+      currentImg ? /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Img, { src: resolve(currentImg), style: { width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale})` } }) : /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { background: "linear-gradient(160deg, #0a1628 0%, #1a2744 30%, #0d2137 60%, #091420 100%)" } }),
       /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: {
-        background: "linear-gradient(rgba(0,0,0,0.4), transparent 20%, transparent 80%, rgba(0,0,0,0.6))"
+        background: "linear-gradient(to bottom, rgba(0,0,0,0.15) 0%, transparent 18%, transparent 50%, rgba(0,0,0,0.55) 75%, rgba(0,0,0,0.8) 100%)"
       } })
     ] }),
-    /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { top: "72%", height: "28%", backgroundColor: "#000", borderTop: "4px solid #333" } }),
-    frame < hookEnd && /* @__PURE__ */ (0,jsx_runtime.jsxs)(esm.AbsoluteFill, { style: {
-      height: "72%",
-      // Keep it within the image area
-      display: "flex",
-      flexDirection: "column",
-      justifyContent: "center",
-      alignItems: "center",
-      padding: 40,
-      zIndex: 10
+    inContent && /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      // Deep navy blue gradient — professional broadcast style
+      background: "linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)",
+      borderLeft: "10px solid #FFFFFF",
+      borderBottom: "5px solid #3399FF",
+      padding: "36px 44px 36px 44px",
+      transform: `translateY(${barSlide}px)`,
+      opacity: barFade,
+      zIndex: 60,
+      boxShadow: "0 8px 40px rgba(0,51,153,0.7)"
     }, children: [
-      /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
-        backgroundColor: "#FFD700",
-        color: "black",
-        padding: "8px 30px",
-        fontSize: 38,
-        fontWeight: 900,
-        marginBottom: 15,
-        letterSpacing: 3,
-        textTransform: "uppercase",
-        borderRadius: 2,
-        boxShadow: "0 8px 20px rgba(0,0,0,0.5)",
-        transform: `translateX(${(0,esm.interpolate)(frame, [0, 10], [-100, 0], { extrapolateRight: "clamp" })}px)`,
-        opacity: (0,esm.interpolate)(frame, [0, 10], [0, 1])
-      }, children: [
-        (targetPlatform == null ? void 0 : targetPlatform.toUpperCase()) || "NEWS",
-        " FOCUS"
-      ] }),
-      /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
-        position: "relative",
-        backgroundColor: "rgba(0,0,0,0.9)",
-        padding: "30px 45px",
-        borderRadius: 8,
-        borderLeft: "12px solid #FFD700",
-        boxShadow: "0 20px 50px rgba(0,0,0,0.8)",
-        transform: `scale(${(0,esm.interpolate)(frame, [0, 15], [0.85, 1], { extrapolateRight: "clamp" })})`,
-        opacity: (0,esm.interpolate)(frame, [0, 5], [0, 1])
-      }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
-        fontSize: 105,
-        fontWeight: 1e3,
+      /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: { display: "flex", justifyContent: "center", marginBottom: 16 }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
+        backgroundColor: "#FF1111",
         color: "#fff",
-        textAlign: "center",
-        lineHeight: 1.15,
+        fontSize: 26,
+        fontWeight: 900,
+        letterSpacing: 6,
+        padding: "5px 22px",
+        borderRadius: 2,
+        boxShadow: "0 0 18px rgba(255,17,17,0.65)"
+      }, children: "\uC18D  \uBCF4" }) }),
+      thumbLines.map((line, i) => /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
+        fontSize: maxLen <= 6 ? 80 : maxLen <= 8 ? 70 : 60,
+        fontWeight: 1e3,
+        color: i === 0 ? "#FFFFFF" : "#FFD700",
+        lineHeight: 1.2,
         wordBreak: "keep-all",
-        textShadow: "0 0 15px rgba(255,255,255,0.1)"
-      }, children: thumbnailText || "\uC9C0\uAE08 \uB09C\uB9AC\uB09C \uB274\uC2A4" }) })
+        letterSpacing: -2,
+        textAlign: "center",
+        textShadow: i === 0 ? "0 2px 10px rgba(0,0,0,0.7)" : "0 0 24px rgba(255,215,0,0.55), 0 2px 10px rgba(0,0,0,0.7)"
+      }, children: line }, i))
     ] }),
-    frame >= hookEnd && frame < bodyEnd && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { height: "72%" }, children: /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
+    inContent && /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
       position: "absolute",
       bottom: 0,
       left: 0,
-      width: "100%",
-      backgroundColor: "#0056b3",
-      color: "white",
-      padding: "12px 30px",
-      fontSize: 38,
-      fontWeight: 800,
+      right: 0,
+      background: "linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)",
+      borderTop: "4px solid #3399FF",
+      height: 340,
       display: "flex",
+      justifyContent: "center",
       alignItems: "center",
-      gap: 15,
-      zIndex: 20
-    }, children: [
-      /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { style: { backgroundColor: "white", color: "#0056b3", padding: "2px 8px", borderRadius: 4, fontSize: 24 }, children: "LIVE" }),
-      /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }, children: thumbnailText || "\uC624\uB298\uC758 \uD575\uC2EC \uBE0C\uB9AC\uD551" })
-    ] }) }),
-    /* @__PURE__ */ (0,jsx_runtime.jsxs)(esm.AbsoluteFill, { style: { top: "72%", height: "28%", zIndex: 100 }, children: [
-      (scriptText == null ? void 0 : scriptText.hook) && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: 0, durationInFrames: hookFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(DynamicSubtitles, { text: scriptText.hook, durationInFrames: hookFrames }) }),
-      (scriptText == null ? void 0 : scriptText.body) && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: hookEnd, durationInFrames: bodyFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(DynamicSubtitles, { text: scriptText.body, durationInFrames: bodyFrames }) }),
-      (scriptText == null ? void 0 : scriptText.outro) && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: bodyEnd, durationInFrames: outroFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(DynamicSubtitles, { text: scriptText.outro, durationInFrames: outroFrames }) })
+      zIndex: 60,
+      boxShadow: "0 -6px 30px rgba(0,51,153,0.6)"
+    }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(
+      esm.Img,
+      {
+        src: "http://localhost:4000/logo.png",
+        style: { height: 220, objectFit: "contain" }
+      }
+    ) }),
+    thumbnailFrames > 0 && frame < thumbnailFrames && /* @__PURE__ */ (0,jsx_runtime.jsxs)(esm.AbsoluteFill, { style: { zIndex: 200 }, children: [
+      /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        background: "linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)",
+        borderLeft: "10px solid #FFFFFF",
+        borderBottom: "5px solid #3399FF",
+        padding: "36px 44px 36px 44px",
+        opacity: thumbEnter,
+        boxShadow: "0 8px 40px rgba(0,51,153,0.7)"
+      }, children: [
+        /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: { display: "flex", justifyContent: "center", marginBottom: 16 }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
+          backgroundColor: "#FF1111",
+          color: "#fff",
+          fontSize: 26,
+          fontWeight: 900,
+          letterSpacing: 6,
+          padding: "5px 22px",
+          borderRadius: 2,
+          boxShadow: "0 0 18px rgba(255,17,17,0.65)"
+        }, children: "\uC18D  \uBCF4" }) }),
+        thumbLines.map((line, i) => /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
+          fontSize: maxLen <= 6 ? 80 : maxLen <= 8 ? 70 : 60,
+          fontWeight: 1e3,
+          color: i === 0 ? "#FFFFFF" : "#FFD700",
+          lineHeight: 1.2,
+          wordBreak: "keep-all",
+          letterSpacing: -2,
+          textAlign: "center",
+          textShadow: i === 0 ? "0 2px 10px rgba(0,0,0,0.7)" : "0 0 24px rgba(255,215,0,0.55), 0 2px 10px rgba(0,0,0,0.7)"
+        }, children: line }, i))
+      ] }),
+      /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: {
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        alignItems: "center",
+        gap: 20,
+        opacity: thumbEnter,
+        transform: `scale(${0.93 + 0.07 * thumbEnter})`
+      }, children: /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        color: "rgba(255,255,255,0.9)",
+        fontSize: 34,
+        fontWeight: 700,
+        backgroundColor: "rgba(0,0,0,0.65)",
+        padding: "12px 28px",
+        borderRadius: 50,
+        border: "2px solid rgba(51,153,255,0.6)"
+      }, children: [
+        /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { children: "\u25B6" }),
+        /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { children: "\uC9C0\uAE08 \uBC14\uB85C \uBCF4\uAE30" })
+      ] }) }),
+      /* @__PURE__ */ (0,jsx_runtime.jsx)("div", { style: {
+        position: "absolute",
+        bottom: 0,
+        left: 0,
+        right: 0,
+        background: "linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)",
+        borderTop: "4px solid #3399FF",
+        height: 340,
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        boxShadow: "0 -6px 30px rgba(0,51,153,0.6)"
+      }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Img, { src: "http://localhost:4000/logo.png", style: { height: 220, objectFit: "contain" } }) })
     ] }),
-    frame >= bodyEnd && frame < outroEnd && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { height: "72%", display: "flex", justifyContent: "center", alignItems: "center", backgroundColor: "rgba(0,0,0,0.5)", zIndex: 10 }, children: /* @__PURE__ */ (0,jsx_runtime.jsxs)("div", { style: {
-      fontSize: 70,
-      fontWeight: 900,
-      color: "white",
-      textAlign: "center",
-      backgroundColor: "#000",
-      padding: "30px 50px",
-      borderLeft: "12px solid #ff0000"
-    }, children: [
-      "\uC5EC\uB7EC\uBD84\uC758 \uC0DD\uAC01\uC740?",
-      /* @__PURE__ */ (0,jsx_runtime.jsx)("br", {}),
-      /* @__PURE__ */ (0,jsx_runtime.jsx)("span", { style: { fontSize: 40, color: "#aaa" }, children: "\uB313\uAE00\uB85C \uC54C\uB824\uC8FC\uC138\uC694!" })
-    ] }) }),
-    frame >= durationInFrames - logoFrames && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { display: "flex", justifyContent: "center", alignItems: "center", backgroundColor: "#0a1a3a" }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Img, { src: "http://localhost:4000/logo.png", style: {
-      width: "60%",
-      filter: "drop-shadow(0 0 30px rgba(255,255,255,0.2))"
-    } }) }),
-    (audioPaths == null ? void 0 : audioPaths.hook) && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: 0, durationInFrames: hookFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Audio, { src: resolveAssetUrl(audioPaths.hook) }) }),
-    (audioPaths == null ? void 0 : audioPaths.body) && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: hookEnd, durationInFrames: bodyFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Audio, { src: resolveAssetUrl(audioPaths.body) }) }),
-    (audioPaths == null ? void 0 : audioPaths.outro) && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: bodyEnd, durationInFrames: outroFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Audio, { src: resolveAssetUrl(audioPaths.outro) }) }),
-    /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Audio, { src: "http://localhost:4000/bgm.mp3", volume: 0.25 })
+    (scriptText == null ? void 0 : scriptText.hook) && hookFrames > 0 && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: thumbnailFrames, durationInFrames: hookFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { zIndex: 50 }, children: buildSubtitles(scriptText.hook, hookFrames) }) }),
+    (scriptText == null ? void 0 : scriptText.body) && bodyFrames > 0 && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: ctaEnd, durationInFrames: bodyFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { zIndex: 50 }, children: buildSubtitles(scriptText.body, bodyFrames) }) }),
+    (scriptText == null ? void 0 : scriptText.outro) && outroFrames > 0 && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: bodyEnd, durationInFrames: outroFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: { zIndex: 50 }, children: buildSubtitles(scriptText.outro, outroFrames) }) }),
+    frame >= durationInFrames - logoFrames && (() => {
+      const lf = frame - (durationInFrames - logoFrames);
+      const fadeIn = Math.min(1, lf / 10);
+      return /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.AbsoluteFill, { style: {
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        alignItems: "center",
+        backgroundColor: "#0a1a3a",
+        gap: 20,
+        opacity: fadeIn,
+        zIndex: 150
+      }, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(
+        esm.Img,
+        {
+          src: "http://localhost:4000/logo.png",
+          style: { width: "50%", filter: "drop-shadow(0 0 28px rgba(255,255,255,0.2))" }
+        }
+      ) });
+    })(),
+    (audioPaths == null ? void 0 : audioPaths.hook) && hookFrames > 0 && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: thumbnailFrames, durationInFrames: hookFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Audio, { src: resolve(audioPaths.hook) }) }),
+    ctaFrames > 0 && (audioPaths == null ? void 0 : audioPaths.cta) && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: hookEnd, durationInFrames: ctaFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Audio, { src: resolve(audioPaths.cta) }) }),
+    (audioPaths == null ? void 0 : audioPaths.body) && bodyFrames > 0 && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: ctaEnd, durationInFrames: bodyFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Audio, { src: resolve(audioPaths.body) }) }),
+    (audioPaths == null ? void 0 : audioPaths.outro) && outroFrames > 0 && /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Sequence, { from: bodyEnd, durationInFrames: outroFrames, children: /* @__PURE__ */ (0,jsx_runtime.jsx)(esm.Audio, { src: resolve(audioPaths.outro) }) })
   ] });
 };
 

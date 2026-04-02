@@ -5,290 +5,361 @@ interface WorldNewsProps {
     thumbnailText?: string;
     targetPlatform?: string;
     hookFrames?: number;
+    ctaFrames?: number;
     bodyFrames?: number;
     outroFrames?: number;
     logoFrames?: number;
-    audioPaths?: { hook: string; body: string; outro: string };
+    thumbnailFrames?: number;
+    audioPaths?: { hook: string; cta?: string; body: string; outro: string };
     imageUrls?: string[];
+    captions?: string[];
     scriptText?: { hook: string; body: string; outro: string };
 }
 
+// ── Subtitle chunk with entrance animation ────────────────────────────────────
+const SubtitleChunk: React.FC<{ text: string }> = ({ text }) => {
+    const localFrame = useCurrentFrame();
+    const slideY  = interpolate(localFrame, [0, 8], [20, 0], { extrapolateRight: 'clamp' });
+    const opacity = interpolate(localFrame, [0, 6], [0, 1], { extrapolateRight: 'clamp' });
+    const chars   = text.replace(/\s/g, '').length;
+    const fontSize = chars <= 10 ? 60 : chars <= 17 ? 54 : 48;
+
+    return (
+        <AbsoluteFill style={{
+            display: 'flex', flexDirection: 'column',
+            justifyContent: 'flex-end', alignItems: 'center',
+            // 354px from bottom — clears the logo bar (340px) with a 14px gap
+            padding: '0 36px 354px 36px',
+        }}>
+            <div style={{ transform: `translateY(${slideY}px)`, opacity, textAlign: 'center', maxWidth: '100%' }}>
+                <span style={{
+                    fontSize, fontWeight: 900, color: '#FFFFFF',
+                    wordBreak: 'keep-all', lineHeight: 1.4, display: 'block', whiteSpace: 'pre-wrap',
+                    // Stroke effect — no background box
+                    textShadow: '2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 0 18px rgba(0,0,0,1)',
+                }}>
+                    {text}
+                </span>
+            </div>
+        </AbsoluteFill>
+    );
+};
+
+// ── Sentence splitter → timed Sequence array ─────────────────────────────────
+function buildSubtitles(text: string, dur: number): React.ReactElement[] {
+    if (!text || dur <= 0) return [];
+    const clean = text.replace(/[\n\r]+/g, ' ').trim();
+
+    type C = { text: string; isSentence: boolean };
+    const chunks: C[] = [];
+    let start = 0;
+    for (let i = 0; i < clean.length; i++) {
+        const isDecimalDot = clean[i] === '.' && i > 0 && /\d/.test(clean[i - 1]);
+        if (/[.!?。！？]/.test(clean[i]) && !isDecimalDot && (i + 1 >= clean.length || clean[i + 1] === ' ')) {
+            const s = clean.slice(start, i + 1).trim();
+            if (s) chunks.push({ text: s, isSentence: true });
+            start = i + 2;
+        }
+    }
+    const tail = clean.slice(start).trim();
+    if (tail) chunks.push({ text: tail, isSentence: false });
+    if (!chunks.length) return [];
+
+    const weight = (c: C) => {
+        const h = (c.text.match(/[\uAC00-\uD7AF]/g) || []).length;
+        const l = (c.text.match(/[a-zA-Z]+/g) || []).length * 2;
+        const n = (c.text.match(/\d+/g) || []).reduce((a: number, v: string) => a + (v.length <= 2 ? 3 : v.length <= 4 ? 5 : 7), 0);
+        return Math.max(1, h + l + n + (c.isSentence ? 3 : 0));
+    };
+    const total = chunks.reduce((a, c) => a + weight(c), 0);
+    const MIN = 18;
+    let acc = 0;
+
+    return chunks.map((c, i) => {
+        const isLast = i === chunks.length - 1;
+        const raw = Math.round((weight(c) / total) * dur);
+        const d   = isLast ? Math.max(MIN, dur - acc) : Math.max(MIN, raw);
+        const f   = acc;
+        acc += d;
+        return (
+            <Sequence key={i} from={f} durationInFrames={d}>
+                <SubtitleChunk text={c.text} />
+            </Sequence>
+        );
+    });
+}
+
+// ── Main component ─────────────────────────────────────────────────────────────
 export const WorldNews: React.FC<WorldNewsProps> = ({
     thumbnailText,
-    targetPlatform,
     audioPaths,
     imageUrls = [],
+    captions = [],
     scriptText,
-    hookFrames = 0,
-    bodyFrames = 0,
+    hookFrames  = 0,
+    ctaFrames   = 0, // CTA removed for better watch-through rate
+    bodyFrames  = 0,
     outroFrames = 0,
-    logoFrames = 90
+    logoFrames  = 60,
+    thumbnailFrames = 0,
 }) => {
     const frame = useCurrentFrame();
     const { fps, durationInFrames } = useVideoConfig();
 
-    // Timings
-    const hookEnd = hookFrames;
-    const bodyEnd = hookEnd + bodyFrames;
-    const outroEnd = bodyEnd + outroFrames;
+    const hookEnd  = thumbnailFrames + hookFrames;
+    const ctaEnd   = hookEnd  + ctaFrames;
+    const bodyEnd  = ctaEnd   + bodyFrames;
+    const outroEnd = bodyEnd  + outroFrames;
 
-    const resolveAssetUrl = (assetPath: string) => {
-        if (!assetPath) return '';
-        if (assetPath.startsWith('http://') || assetPath.startsWith('https://')) return assetPath;
-        return `file://${assetPath}`;
-    };
+    const resolve = (p: string) =>
+        !p ? '' : (p.startsWith('http') ? p : `file://${p}`);
 
-    // Images
-    const imageDuration = 5 * fps;
-    const imageIndex = Math.floor(frame / imageDuration);
-    const currentImageUrl = imageUrls[imageIndex % imageUrls.length] || '';
-    const scale = interpolate(frame % imageDuration, [0, imageDuration], [1, 1.1]);
+    // Background image — Ken Burns
+    const cf           = Math.max(0, frame - thumbnailFrames);
+    const imgDur       = 5 * fps;
+    const imgIdx       = Math.floor(cf / imgDur);
+    const currentImg   = imageUrls[imgIdx % Math.max(1, imageUrls.length)] || '';
+    const scale        = frame < thumbnailFrames ? 1
+        : interpolate(cf % imgDur, [0, imgDur], [1, 1.08]);
 
-    // Subtitle Component - Impact Highlight Style (Sentence-based)
-    const DynamicSubtitles: React.FC<{ text: string; durationInFrames: number }> = ({ text, durationInFrames }) => {
-        if (!text || durationInFrames <= 0) return null;
+    // Thumbnail text
+    const thumbLines  = (thumbnailText || '오늘의 뉴스').split('\n');
+    const maxLen      = Math.max(...thumbLines.map(l => l.length));
+    const thumbFs     = maxLen <= 5 ? 130 : maxLen <= 7 ? 110 : 90;
+    const thumbEnter  = thumbnailFrames > 0 ? Math.min(1, frame / 12) : 1;
 
-        // Clean up and split text into sentence-level chunks
-        const cleanText = text.replace(/[\n\r]+/g, ' ').trim();
-        // Split by punctuation but keep it, then group into readable chunks
-        const sentences = cleanText.split(/([.!?]\s+)/).filter(s => s.trim().length > 0);
-        const chunks: string[] = [];
-        let currentChunk = "";
+    // Headline bar slide-in (enters once at thumbnailFrames)
+    const barLf    = Math.max(0, frame - thumbnailFrames);
+    const barSlide = interpolate(barLf, [0, 15], [-90, 0], { extrapolateRight: 'clamp' });
+    const barFade  = interpolate(barLf, [0, 12], [0, 1],   { extrapolateRight: 'clamp' });
 
-        for (let i = 0; i < sentences.length; i++) {
-            currentChunk += sentences[i];
-            // If the chunk is long enough or it's the end, push it
-            if (currentChunk.length > 30 || i === sentences.length - 1) {
-                chunks.push(currentChunk.trim());
-                currentChunk = "";
-            }
-        }
-
-        // Fallback: if no sentences were detected or chunks are empty, use word-based backup but bigger groups
-        if (chunks.length === 0) {
-            const words = cleanText.split(' ').filter(w => w.length > 0);
-            let tempGroup = [];
-            for (let i = 0; i < words.length; i++) {
-                tempGroup.push(words[i]);
-                if (tempGroup.length >= 6 || i === words.length - 1) {
-                    chunks.push(tempGroup.join(' '));
-                    tempGroup = [];
-                }
-            }
-        }
-
-        const totalChars = chunks.join('').length;
-        let startFrameAcc = 0;
-
-        return (
-            <AbsoluteFill style={{
-                justifyContent: 'flex-end',
-                alignItems: 'center',
-                paddingBottom: 40, // Reduced padding since it's in the dedicated area
-                zIndex: 50
-            }}>
-                {chunks.map((chunk, index) => {
-                    const chunkCharCount = chunk.replace(/\s/g, '').length;
-                    const chunkDuration = Math.max(25, Math.floor((chunkCharCount / totalChars) * durationInFrames));
-                    const chunkStart = startFrameAcc;
-                    startFrameAcc += chunkDuration;
-                    const finalDuration = index === chunks.length - 1 ? durationInFrames - chunkStart : chunkDuration;
-
-                    return (
-                        <Sequence key={index} from={chunkStart} durationInFrames={finalDuration}>
-                            <div style={{
-                                width: '100%',
-                                display: 'flex',
-                                justifyContent: 'center',
-                                padding: '0 40px'
-                            }}>
-                                <span style={{
-                                    fontSize: 58,
-                                    fontWeight: 900,
-                                    color: '#FFFFFF',
-                                    textAlign: 'center',
-                                    padding: '10px 20px',
-                                    whiteSpace: 'pre-wrap',
-                                    wordBreak: 'keep-all',
-                                    textShadow: '2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000',
-                                    lineHeight: 1.2,
-                                    maxWidth: '100%'
-                                }}>
-                                    {chunk}
-                                </span>
-                            </div>
-                        </Sequence>
-                    );
-                })}
-            </AbsoluteFill>
-        );
-    };
+    // Whether we're showing content (not thumbnail overlay, not logo)
+    const inContent = frame >= thumbnailFrames && frame < durationInFrames - logoFrames;
 
     return (
         <AbsoluteFill style={{ backgroundColor: '#000', fontFamily: 'Inter, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif' }}>
-            {/* Background Image Container - Reduced Height to 72% */}
-            <AbsoluteFill style={{ height: '72%', overflow: 'hidden' }}>
-                {currentImageUrl && (
-                    <Img src={resolveAssetUrl(currentImageUrl)} style={{
-                        width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${scale})`
-                    }} />
+
+            {/* ── Background image (full screen) ── */}
+            <AbsoluteFill style={{ overflow: 'hidden' }}>
+                {currentImg ? (
+                    <Img src={resolve(currentImg)} style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${scale})` }} />
+                ) : (
+                    <AbsoluteFill style={{ background: 'linear-gradient(160deg, #0a1628 0%, #1a2744 30%, #0d2137 60%, #091420 100%)' }} />
                 )}
-                {/* Cinematic Gradient Overlay for Image only */}
+                {/* Gradient: bottom-heavy for subtitle readability */}
                 <AbsoluteFill style={{
-                    background: 'linear-gradient(rgba(0,0,0,0.4), transparent 20%, transparent 80%, rgba(0,0,0,0.6))'
+                    background: 'linear-gradient(to bottom, rgba(0,0,0,0.15) 0%, transparent 18%, transparent 50%, rgba(0,0,0,0.55) 75%, rgba(0,0,0,0.8) 100%)'
                 }} />
             </AbsoluteFill>
 
-            {/* Dedicated Subtitle Area (Bottom 28%) */}
-            <AbsoluteFill style={{ top: '72%', height: '28%', backgroundColor: '#000', borderTop: '4px solid #333' }}>
-                {/* Subtitles will be rendered here by AbsoluteFill inside DynamicSubtitles */}
-            </AbsoluteFill>
-
-            {/* 1. Hook Phase: Premium Thumbnail Text Design */}
-            {frame < hookEnd && (
-                <AbsoluteFill style={{
-                    height: '72%', // Keep it within the image area
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    padding: 40,
-                    zIndex: 10
+            {/* ══════════════════════════════════════════════════════════════════
+                PERSISTENT: Top headline box — dramatic news style
+            ══════════════════════════════════════════════════════════════════ */}
+            {inContent && (
+                <div style={{
+                    position: 'absolute', top: 0, left: 0, right: 0,
+                    // Deep navy blue gradient — professional broadcast style
+                    background: 'linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)',
+                    borderLeft: '10px solid #FFFFFF',
+                    borderBottom: '5px solid #3399FF',
+                    padding: '36px 44px 36px 44px',
+                    transform: `translateY(${barSlide}px)`,
+                    opacity: barFade,
+                    zIndex: 60,
+                    boxShadow: '0 8px 40px rgba(0,51,153,0.7)',
                 }}>
-                    <div style={{
-                        backgroundColor: '#FFD700',
-                        color: 'black',
-                        padding: '8px 30px',
-                        fontSize: 38,
-                        fontWeight: 900,
-                        marginBottom: 15,
-                        letterSpacing: 3,
-                        textTransform: 'uppercase',
-                        borderRadius: 2,
-                        boxShadow: '0 8px 20px rgba(0,0,0,0.5)',
-                        transform: `translateX(${interpolate(frame, [0, 10], [-100, 0], { extrapolateRight: 'clamp' })}px)`,
-                        opacity: interpolate(frame, [0, 10], [0, 1])
-                    }}>
-                        {targetPlatform?.toUpperCase() || "NEWS"} FOCUS
+                    {/* 속보 badge — centered */}
+                    <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+                        <div style={{
+                            backgroundColor: '#FF1111',
+                            color: '#fff', fontSize: 26, fontWeight: 900,
+                            letterSpacing: 6, padding: '5px 22px', borderRadius: 2,
+                            boxShadow: '0 0 18px rgba(255,17,17,0.65)',
+                        }}>속  보</div>
                     </div>
 
+                    {/* Headline — center aligned, white + gold */}
+                    {thumbLines.map((line, i) => (
+                        <div key={i} style={{
+                            fontSize: maxLen <= 6 ? 80 : maxLen <= 8 ? 70 : 60,
+                            fontWeight: 1000,
+                            color: i === 0 ? '#FFFFFF' : '#FFD700',
+                            lineHeight: 1.2,
+                            wordBreak: 'keep-all',
+                            letterSpacing: -2,
+                            textAlign: 'center',
+                            textShadow: i === 0
+                                ? '0 2px 10px rgba(0,0,0,0.7)'
+                                : '0 0 24px rgba(255,215,0,0.55), 0 2px 10px rgba(0,0,0,0.7)',
+                        }}>
+                            {line}
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {/* ══════════════════════════════════════════════════════════════════
+                PERSISTENT: Bottom logo box — centered, bigger
+            ══════════════════════════════════════════════════════════════════ */}
+            {inContent && (
+                <div style={{
+                    position: 'absolute', bottom: 0, left: 0, right: 0,
+                    background: 'linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)',
+                    borderTop: '4px solid #3399FF',
+                    height: 340,
+                    display: 'flex', justifyContent: 'center', alignItems: 'center',
+                    zIndex: 60,
+                    boxShadow: '0 -6px 30px rgba(0,51,153,0.6)',
+                }}>
+                    <Img
+                        src="http://localhost:4000/logo.png"
+                        style={{ height: 220, objectFit: 'contain' }}
+                    />
+                </div>
+            )}
+
+            {/* ══════════════════════════════════════════════════════════════════
+                THUMBNAIL FRAME (0 → thumbnailFrames-1)
+                First 1 second — users see this when scrolling Shorts
+            ══════════════════════════════════════════════════════════════════ */}
+            {thumbnailFrames > 0 && frame < thumbnailFrames && (
+                <AbsoluteFill style={{ zIndex: 200 }}>
+                    {/* Top headline box — matches content layout */}
                     <div style={{
-                        position: 'relative',
-                        backgroundColor: 'rgba(0,0,0,0.9)',
-                        padding: '30px 45px',
-                        borderRadius: 8,
-                        borderLeft: '12px solid #FFD700',
-                        boxShadow: '0 20px 50px rgba(0,0,0,0.8)',
-                        transform: `scale(${interpolate(frame, [0, 15], [0.85, 1], { extrapolateRight: 'clamp' })})`,
-                        opacity: interpolate(frame, [0, 5], [0, 1])
+                        position: 'absolute', top: 0, left: 0, right: 0,
+                        background: 'linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)',
+                        borderLeft: '10px solid #FFFFFF',
+                        borderBottom: '5px solid #3399FF',
+                        padding: '36px 44px 36px 44px',
+                        opacity: thumbEnter,
+                        boxShadow: '0 8px 40px rgba(0,51,153,0.7)',
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+                            <div style={{
+                                backgroundColor: '#FF1111', color: '#fff',
+                                fontSize: 26, fontWeight: 900, letterSpacing: 6,
+                                padding: '5px 22px', borderRadius: 2,
+                                boxShadow: '0 0 18px rgba(255,17,17,0.65)',
+                            }}>속  보</div>
+                        </div>
+                        {thumbLines.map((line, i) => (
+                            <div key={i} style={{
+                                fontSize: maxLen <= 6 ? 80 : maxLen <= 8 ? 70 : 60,
+                                fontWeight: 1000,
+                                color: i === 0 ? '#FFFFFF' : '#FFD700',
+                                lineHeight: 1.2, wordBreak: 'keep-all',
+                                letterSpacing: -2, textAlign: 'center',
+                                textShadow: i === 0 ? '0 2px 10px rgba(0,0,0,0.7)' : '0 0 24px rgba(255,215,0,0.55), 0 2px 10px rgba(0,0,0,0.7)',
+                            }}>{line}</div>
+                        ))}
+                    </div>
+
+                    {/* Center watch cue */}
+                    <AbsoluteFill style={{
+                        display: 'flex', flexDirection: 'column',
+                        justifyContent: 'center', alignItems: 'center',
+                        gap: 20,
+                        opacity: thumbEnter,
+                        transform: `scale(${0.93 + 0.07 * thumbEnter})`,
                     }}>
                         <div style={{
-                            fontSize: 105,
-                            fontWeight: 1000,
-                            color: '#fff',
-                            textAlign: 'center',
-                            lineHeight: 1.15,
-                            wordBreak: 'keep-all',
-                            textShadow: '0 0 15px rgba(255,255,255,0.1)'
+                            display: 'flex', alignItems: 'center', gap: 10,
+                            color: 'rgba(255,255,255,0.9)', fontSize: 34, fontWeight: 700,
+                            backgroundColor: 'rgba(0,0,0,0.65)',
+                            padding: '12px 28px', borderRadius: 50,
+                            border: '2px solid rgba(51,153,255,0.6)',
                         }}>
-                            {thumbnailText || "지금 난리난 뉴스"}
+                            <span>▶</span><span>지금 바로 보기</span>
                         </div>
-                    </div>
-                </AbsoluteFill>
-            )}
+                    </AbsoluteFill>
 
-            {/* 2. Body Phase: Content Breakdown Ticker */}
-            {frame >= hookEnd && frame < bodyEnd && (
-                <AbsoluteFill style={{ height: '72%' }}>
+                    {/* Bottom logo box — matches content layout */}
                     <div style={{
-                        position: 'absolute',
-                        bottom: 0,
-                        left: 0,
-                        width: '100%',
-                        backgroundColor: '#0056b3',
-                        color: 'white',
-                        padding: '12px 30px',
-                        fontSize: 38,
-                        fontWeight: 800,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 15,
-                        zIndex: 20
+                        position: 'absolute', bottom: 0, left: 0, right: 0,
+                        background: 'linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)',
+                        borderTop: '4px solid #3399FF',
+                        height: 340,
+                        display: 'flex', justifyContent: 'center', alignItems: 'center',
+                        boxShadow: '0 -6px 30px rgba(0,51,153,0.6)',
                     }}>
-                        <span style={{ backgroundColor: 'white', color: '#0056b3', padding: '2px 8px', borderRadius: 4, fontSize: 24 }}>LIVE</span>
-                        <div style={{ overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
-                            {thumbnailText || '오늘의 핵심 브리핑'}
-                        </div>
+                        <Img src="http://localhost:4000/logo.png" style={{ height: 220, objectFit: 'contain' }} />
                     </div>
                 </AbsoluteFill>
             )}
 
-            {/* Subtitles Overlay - Targeted at bottom area */}
-            <AbsoluteFill style={{ top: '72%', height: '28%', zIndex: 100 }}>
-                {scriptText?.hook && (
-                    <Sequence from={0} durationInFrames={hookFrames}>
-                        <DynamicSubtitles text={scriptText.hook} durationInFrames={hookFrames} />
-                    </Sequence>
-                )}
-                {scriptText?.body && (
-                    <Sequence from={hookEnd} durationInFrames={bodyFrames}>
-                        <DynamicSubtitles text={scriptText.body} durationInFrames={bodyFrames} />
-                    </Sequence>
-                )}
-                {scriptText?.outro && (
-                    <Sequence from={bodyEnd} durationInFrames={outroFrames}>
-                        <DynamicSubtitles text={scriptText.outro} durationInFrames={outroFrames} />
-                    </Sequence>
-                )}
-            </AbsoluteFill>
+            {/* CTA phase removed — improves watch-through rate */}
 
-            {/* 3. Outro Phase */}
-            {frame >= bodyEnd && frame < outroEnd && (
-                <AbsoluteFill style={{ height: '72%', display: 'flex', justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 10 }}>
-                    <div style={{
-                        fontSize: 70,
-                        fontWeight: 900,
-                        color: 'white',
-                        textAlign: 'center',
-                        backgroundColor: '#000',
-                        padding: '30px 50px',
-                        borderLeft: '12px solid #ff0000'
-                    }}>
-                        여러분의 생각은?<br />
-                        <span style={{ fontSize: 40, color: '#aaa' }}>댓글로 알려주세요!</span>
-                    </div>
-                </AbsoluteFill>
-            )}
-
-            {/* Logo Phase */}
-            {frame >= durationInFrames - logoFrames && (
-                <AbsoluteFill style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', backgroundColor: '#0a1a3a' }}>
-                    <Img src="http://localhost:4000/logo.png" style={{
-                        width: '60%',
-                        filter: 'drop-shadow(0 0 30px rgba(255,255,255,0.2))'
-                    }} />
-                </AbsoluteFill>
-            )}
-
-            {/* Audio Sequential Playback */}
-            {audioPaths?.hook && (
-                <Sequence from={0} durationInFrames={hookFrames}>
-                    <Audio src={resolveAssetUrl(audioPaths.hook)} />
+            {/* ══════════════════════════════════════════════════════════════════
+                SUBTITLES — overlaid on image, above bottom bar
+                No background box — stroke text only
+            ══════════════════════════════════════════════════════════════════ */}
+            {scriptText?.hook && hookFrames > 0 && (
+                <Sequence from={thumbnailFrames} durationInFrames={hookFrames}>
+                    <AbsoluteFill style={{ zIndex: 50 }}>
+                        {buildSubtitles(scriptText.hook, hookFrames)}
+                    </AbsoluteFill>
                 </Sequence>
             )}
-            {audioPaths?.body && (
-                <Sequence from={hookEnd} durationInFrames={bodyFrames}>
-                    <Audio src={resolveAssetUrl(audioPaths.body)} />
+            {scriptText?.body && bodyFrames > 0 && (
+                <Sequence from={ctaEnd} durationInFrames={bodyFrames}>
+                    <AbsoluteFill style={{ zIndex: 50 }}>
+                        {buildSubtitles(scriptText.body, bodyFrames)}
+                    </AbsoluteFill>
                 </Sequence>
             )}
-            {audioPaths?.outro && (
+            {scriptText?.outro && outroFrames > 0 && (
                 <Sequence from={bodyEnd} durationInFrames={outroFrames}>
-                    <Audio src={resolveAssetUrl(audioPaths.outro)} />
+                    <AbsoluteFill style={{ zIndex: 50 }}>
+                        {buildSubtitles(scriptText.outro, outroFrames)}
+                    </AbsoluteFill>
                 </Sequence>
             )}
 
-            {/* Audio Mixing: Background Music at ~25% volume */}
-            <Audio src="http://localhost:4000/bgm.mp3" volume={0.25} />
+            {/* ══════════════════════════════════════════════════════════════════
+                LOGO / SUBSCRIBE PHASE (last logoFrames)
+            ══════════════════════════════════════════════════════════════════ */}
+            {frame >= durationInFrames - logoFrames && (() => {
+                const lf     = frame - (durationInFrames - logoFrames);
+                const fadeIn = Math.min(1, lf / 10);
+                return (
+                    <AbsoluteFill style={{
+                        display: 'flex', flexDirection: 'column',
+                        justifyContent: 'center', alignItems: 'center',
+                        backgroundColor: '#0a1a3a', gap: 20, opacity: fadeIn,
+                        zIndex: 150,
+                    }}>
+                        <Img
+                            src="http://localhost:4000/logo.png"
+                            style={{ width: '50%', filter: 'drop-shadow(0 0 28px rgba(255,255,255,0.2))' }}
+                        />
+                    </AbsoluteFill>
+                );
+            })()}
+
+            {/* ══════════════════════════════════════════════════════════════════
+                AUDIO
+            ══════════════════════════════════════════════════════════════════ */}
+            {audioPaths?.hook && hookFrames > 0 && (
+                <Sequence from={thumbnailFrames} durationInFrames={hookFrames}>
+                    <Audio src={resolve(audioPaths.hook)} />
+                </Sequence>
+            )}
+            {ctaFrames > 0 && audioPaths?.cta && (
+                <Sequence from={hookEnd} durationInFrames={ctaFrames}>
+                    <Audio src={resolve(audioPaths.cta)} />
+                </Sequence>
+            )}
+            {audioPaths?.body && bodyFrames > 0 && (
+                <Sequence from={ctaEnd} durationInFrames={bodyFrames}>
+                    <Audio src={resolve(audioPaths.body)} />
+                </Sequence>
+            )}
+            {audioPaths?.outro && outroFrames > 0 && (
+                <Sequence from={bodyEnd} durationInFrames={outroFrames}>
+                    <Audio src={resolve(audioPaths.outro)} />
+                </Sequence>
+            )}
+
         </AbsoluteFill>
     );
 };

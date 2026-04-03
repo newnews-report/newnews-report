@@ -34,10 +34,11 @@ const worker = new Worker('script', async job => {
     // 2. Call LLM to generate script
     const prompt = `
     # 핵심 지침 (반드시 준수)
+    ⚠️ 가장 중요한 규칙: hook + body + outro 합쳐서 공백 제외 150~200자를 절대 초과하지 마세요. 초과하면 실패입니다.
     - 당신은 날카롭고 사실 중심적이며, 위기감을 전달하는 '전문 조사 기자'입니다.
-    - 이전보다 공격성을 30% 낮추고, 시청자에게 정확한 정보를 전달하는 데 집중하세요.
+    - 공격성을 30% 낮추고, 정확한 정보 전달에 집중하세요.
     - 어떤 경우에도 영어를 쓸 수 없으며(무조건 소리나는 대로 한글 작성),
-    - 말투는 정중하면서도 단호한 뉴스 전달 체(~습니다, ~입니다)를 사용하세요. 무지성 분노보다는 "이 사실의 심각성을 인지해야 한다"는 식의 전문적인 지적 톤을 유지하세요.
+    - 말투는 정중하면서도 단호한 뉴스 전달 체(~습니다, ~입니다)를 사용하세요.
     - 시청자에게 질문하거나 댓글 요구를 하지 마세요.
 
     # 역할
@@ -46,7 +47,7 @@ const worker = new Worker('script', async job => {
 
     # 작성 규칙
     1. **절대 영어를 쓰지 마세요.** 모든 영단어는 소리 나는 대로 한국어(씨이오, 에이아이, 브이아이피)로만 적으세요. 알파벳 금지.
-    2. **길이 제한:** 공백 제외 150~200자 (읽었을 때 20~25초 분량).
+    2. **길이 제한 (최우선 규칙):** hook + body + outro 합계 공백 제외 150~200자 (20~25초). 200자를 넘기면 안 됩니다. body는 반드시 2문장 이내.
     3. **톤앤매너:** 단호하고 날카로운 '경고' 톤입니다. 하지만 정보를 정확하고 정중하게 전달해야 합니다.
        - 좋은 예시: "삼성전자가 이번에 내놓은 기술, 그냥 넘길 일이 아닙니다. 우리 반도체 주권이 걸린 문제입니다."
        - 나쁜 예시: "야 이 나쁜 놈들아 지갑 닫아라!" (너무 원색적인 분노나 비어는 지양)
@@ -144,13 +145,29 @@ const worker = new Worker('script', async job => {
 
     // Normalize: support both old hooks object format and new flat hook field
     const hook = scriptData.hook || (scriptData.hooks && scriptData.hooks.shorts) || '';
-    const body = scriptData.body || '';
+    let body = scriptData.body || '';
     const outro = scriptData.outro || '';
     const thumbnailText = scriptData.thumbnailText || '';
     const seoTitle = scriptData.seoTitle || '';
+
+    // Enforce 200 char max (excluding spaces) — trim body if over
+    const charCount = (hook + body + outro).replace(/\s/g, '').length;
+    if (charCount > 220) {
+        const sentences = body.split(/(?<=[.!?])\s*/);
+        let trimmed = '';
+        for (const s of sentences) {
+            const test = (hook + trimmed + s + outro).replace(/\s/g, '').length;
+            if (test > 200) break;
+            trimmed += (trimmed ? ' ' : '') + s;
+        }
+        body = trimmed || sentences[0] || body;
+        console.log(`⚠️ 글자수 초과 (${charCount}자) → ${(hook + body + outro).replace(/\s/g, '').length}자로 축소`);
+    }
+
     console.log('Hook:', hook);
     console.log('SEO Title:', seoTitle);
     console.log('Outro:', outro);
+    console.log(`Total chars (no space): ${(hook + body + outro).replace(/\s/g, '').length}`);
 
     // 3. Save to DB
     const story = await prisma.story.create({

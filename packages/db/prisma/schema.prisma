@@ -16,9 +16,11 @@ model Source {
   language     String
   rawText      String
   cleanText    String
-  trustScore   Float    @default(0)
-  hash         String   @unique
-  createdAt    DateTime @default(now())
+  trustScore     Float    @default(0)
+  popularityRank Int?
+  trendSource    String?
+  hash           String   @unique
+  createdAt      DateTime @default(now())
   
   storyRefs    StorySource[]
 }

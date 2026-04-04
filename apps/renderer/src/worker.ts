@@ -85,7 +85,7 @@ const worker = new Worker('render', async job => {
                         voice: { languageCode: 'ko-KR', name: selectedVoice },
                         audioConfig: {
                             audioEncoding: 'MP3',
-                            speakingRate: 1.05, // Slightly faster for professional news tone
+                            speakingRate: 1.12, // Fast professional news tone for better completion rate
                             pitch: 0.0
                         }
                     }
@@ -109,7 +109,7 @@ const worker = new Worker('render', async job => {
         let targetPlatform = 'shorts';
         let imageUrls: string[] = [];
         let hookFrames = 0, bodyFrames = 1350, outroFrames = 0;
-        const logoFrames = 60; // 2 seconds — 짧은 로고 엔딩
+        const logoFrames = 15; // 0.5 seconds — 최소 브랜딩
 
         try {
             // 1. Hook TTS (2 seconds max)

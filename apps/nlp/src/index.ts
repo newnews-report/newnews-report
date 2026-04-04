@@ -34,7 +34,7 @@ const worker = new Worker('script', async job => {
     // 2. Call LLM to generate script
     const prompt = `
     # 핵심 지침 (반드시 준수)
-    ⚠️ 가장 중요한 규칙: hook + body + outro 합쳐서 공백 제외 150~200자를 절대 초과하지 마세요. 초과하면 실패입니다.
+    ⚠️ 가장 중요한 규칙: hook + body + outro 합쳐서 공백 제외 120~150자를 절대 초과하지 마세요. 초과하면 실패입니다.
     - 당신은 날카롭고 사실 중심적이며, 위기감을 전달하는 '전문 조사 기자'입니다.
     - 공격성을 30% 낮추고, 정확한 정보 전달에 집중하세요.
     - 어떤 경우에도 영어를 쓸 수 없으며(무조건 소리나는 대로 한글 작성),
@@ -43,11 +43,11 @@ const worker = new Worker('script', async job => {
 
     # 역할
     당신은 세상의 숨겨진 진실을 날카롭게 파헤쳐 정보를 전달하는 베테랑 기자입니다.
-    아래 [제보 내용]을 바탕으로 시청자가 반드시 알아야 할 핵심 정보를 20~25초 분량의 유튜브 쇼츠 스크립트로 작성하세요.
+    아래 [제보 내용]을 바탕으로 시청자가 반드시 알아야 할 핵심 정보를 15~20초 분량의 유튜브 쇼츠 스크립트로 작성하세요.
 
     # 작성 규칙
     1. **절대 영어를 쓰지 마세요.** 모든 영단어는 소리 나는 대로 한국어(씨이오, 에이아이, 브이아이피)로만 적으세요. 알파벳 금지.
-    2. **길이 제한 (최우선 규칙):** hook + body + outro 합계 공백 제외 150~200자 (20~25초). 200자를 넘기면 안 됩니다. body는 반드시 2문장 이내.
+    2. **길이 제한 (최우선 규칙):** hook + body + outro 합계 공백 제외 120~150자 (15~20초). 150자를 넘기면 안 됩니다. body는 반드시 1~2문장.
     3. **톤앤매너:** 단호하고 날카로운 '경고' 톤입니다. 하지만 정보를 정확하고 정중하게 전달해야 합니다.
        - 좋은 예시: "삼성전자가 이번에 내놓은 기술, 그냥 넘길 일이 아닙니다. 우리 반도체 주권이 걸린 문제입니다."
        - 나쁜 예시: "야 이 나쁜 놈들아 지갑 닫아라!" (너무 원색적인 분노나 비어는 지양)
@@ -102,7 +102,7 @@ const worker = new Worker('script', async job => {
       "thumbnailText": "핵심키워드 6~8자\\n임팩트 6~10자",
       "seoTitle": "유튜브 검색 최적화 제목 (최대 60자, 숫자+긴박감 필수)",
       "hook": "충격적 숫자/사실로 시작하는 직설적 오프닝 1문장",
-      "body": "핵심사실→실생활영향 구조의 본문 2~3문장 (공백 제외 150~200자 중 hook·outro 제외 분량)",
+      "body": "핵심사실→실생활영향 구조의 본문 1~2문장 (공백 제외 120~150자 중 hook·outro 제외 분량)",
       "outro": "긴박한 전망으로 끝나는 마무리 1문장",
       "visualPrompts": [
         "Professional cinematic news thumbnail with content related symbols, [Style Rules applied] (English)",
@@ -152,12 +152,12 @@ const worker = new Worker('script', async job => {
 
     // Enforce 200 char max (excluding spaces) — trim body if over
     const charCount = (hook + body + outro).replace(/\s/g, '').length;
-    if (charCount > 220) {
+    if (charCount > 160) {
         const sentences = body.split(/(?<=[.!?])\s*/);
         let trimmed = '';
         for (const s of sentences) {
             const test = (hook + trimmed + s + outro).replace(/\s/g, '').length;
-            if (test > 200) break;
+            if (test > 150) break;
             trimmed += (trimmed ? ' ' : '') + s;
         }
         body = trimmed || sentences[0] || body;

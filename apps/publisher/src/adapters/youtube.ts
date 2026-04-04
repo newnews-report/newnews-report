@@ -64,11 +64,11 @@ export async function uploadToYouTube(videoPath: string, metadata: {
  * 재생목록이 없으면 새로 생성합니다.
  */
 const PLAYLIST_NAMES: Record<string, string> = {
-    economy: '💰 경제뉴스',
-    politics: '🏛️ 정치뉴스',
-    society: '📰 사회뉴스',
-    world: '🌍 세계뉴스',
-    tech: '💻 기술뉴스',
+    economy: '💰 경제 브리핑 | 환율·금리·부동산 30초 정리',
+    politics: '🏛️ 정치 브리핑 | 오늘의 정치 뉴스 30초',
+    society: '📰 사회 브리핑 | 꼭 알아야 할 이슈 30초',
+    world: '🌍 세계 브리핑 | 글로벌 뉴스 30초',
+    tech: '💻 기술 브리핑 | IT·과학 뉴스 30초',
 };
 
 // In-memory cache to avoid repeated API lookups within the same process lifetime
@@ -102,7 +102,7 @@ export async function addToPlaylist(videoId: string, category: string) {
                 requestBody: {
                     snippet: {
                         title: playlistTitle,
-                        description: `${playlistTitle} 모음 — 매일 업데이트되는 한국 뉴스 쇼츠`,
+                        description: `${playlistTitle}\n매일 아침·점심·저녁 업데이트 | 구독하면 놓치지 않습니다 🔔`,
                     },
                     status: {
                         privacyStatus: 'public',

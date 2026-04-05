@@ -1,0 +1,19 @@
+{
+    "name": "@news-pipeline/longform",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "tsx --env-file=../../.env watch src/index.ts"
+    },
+    "dependencies": {
+        "@google/generative-ai": "latest",
+        "@news-pipeline/db": "*",
+        "bullmq": "^5.70.0",
+        "ioredis": "^5.9.3"
+    },
+    "devDependencies": {
+        "tsx": "latest",
+        "typescript": "latest"
+    }
+}

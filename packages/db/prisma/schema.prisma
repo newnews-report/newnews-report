@@ -98,3 +98,59 @@ model Job {
   lastError   String?
   createdAt   DateTime @default(now())
 }
+
+// ── Longform Deep Dive ──────────────────────────────────────────────────────
+
+model LongformProject {
+  id             String   @id @default(cuid())
+  topic          String
+  status         String   @default("draft") // draft, researching, scripting, rendering, published, failed
+  researchData   String?  // Raw research results (JSON)
+  seoTitle       String?
+  description    String?
+  hashtags       Json?    // JSON array of strings
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  chapters       LongformChapter[]
+  render         LongformRender?
+  publish        LongformPublish?
+}
+
+model LongformChapter {
+  id             String   @id @default(cuid())
+  projectId      String
+  project        LongformProject @relation(fields: [projectId], references: [id])
+  chapterIndex   Int
+  title          String
+  narration      String
+  visualPrompts  Json     // Array of image generation prompts
+  ttsPath        String?
+  ttsDurationSec Float?
+  imageUrls      Json?    // Array of generated image URLs
+  createdAt      DateTime @default(now())
+
+  @@unique([projectId, chapterIndex])
+}
+
+model LongformRender {
+  id          String   @id @default(cuid())
+  projectId   String   @unique
+  project     LongformProject @relation(fields: [projectId], references: [id])
+  template    String   @default("deepdive_v1")
+  ttsVoice    String
+  videoPath   String
+  durationSec Float
+  createdAt   DateTime @default(now())
+}
+
+model LongformPublish {
+  id           String   @id @default(cuid())
+  projectId    String   @unique
+  project      LongformProject @relation(fields: [projectId], references: [id])
+  platform     String
+  status       String
+  remoteId     String?
+  errorMessage String?
+  createdAt    DateTime @default(now())
+}

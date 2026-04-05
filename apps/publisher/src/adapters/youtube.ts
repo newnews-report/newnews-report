@@ -69,6 +69,7 @@ const PLAYLIST_NAMES: Record<string, string> = {
     society: '📰 사회 브리핑 | 꼭 알아야 할 이슈 30초',
     world: '🌍 세계 브리핑 | 글로벌 뉴스 30초',
     tech: '💻 기술 브리핑 | IT·과학 뉴스 30초',
+    deepdive: '🔍 뉴스 딥다이브 | 한 주제 완전 분석',
 };
 
 // In-memory cache to avoid repeated API lookups within the same process lifetime

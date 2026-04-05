@@ -12,12 +12,20 @@ const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', 
     maxRetriesPerRequest: null,
 });
 
-// Define Queues
+// Define Queues — Shorts
 export const queues = {
     collect: new Queue('collect', { connection: connection as any }),
     script: new Queue('script', { connection: connection as any }),
     render: new Queue('render', { connection: connection as any }),
     publish: new Queue('publish', { connection: connection as any }),
+};
+
+// Define Queues — Longform
+export const longformQueues = {
+    research: new Queue('longform-research', { connection: connection as any }),
+    script: new Queue('longform-script', { connection: connection as any }),
+    render: new Queue('longform-render', { connection: connection as any }),
+    publish: new Queue('longform-publish', { connection: connection as any }),
 };
 
 // ─── 스케줄러 ─────────────────────────────────────────────────────────────────
@@ -73,7 +81,10 @@ const serverAdapter = new ExpressAdapter();
 serverAdapter.setBasePath('/admin/queues');
 
 createBullBoard({
-    queues: Object.values(queues).map(q => new BullMQAdapter(q)),
+    queues: [
+        ...Object.values(queues).map(q => new BullMQAdapter(q)),
+        ...Object.values(longformQueues).map(q => new BullMQAdapter(q)),
+    ],
     serverAdapter: serverAdapter,
 });
 
@@ -103,10 +114,44 @@ app.post('/api/trigger/evening', (_req: Request, res: Response) => {
     res.json({ status: 'triggered', slot: 'evening' });
 });
 
+// ─── 롱폼 딥다이브 트리거 ────────────────────────────────────────────────────
+
+import { PrismaClient } from '@news-pipeline/db';
+const prisma = new PrismaClient();
+
+app.post('/api/trigger/longform', async (req: Request, res: Response) => {
+    const { topic } = req.body;
+    if (!topic || typeof topic !== 'string') {
+        res.status(400).json({ error: 'topic 필드가 필요합니다 (string)' });
+        return;
+    }
+
+    console.log(`🎬 롱폼 딥다이브 트리거: ${topic}`);
+
+    const project = await prisma.longformProject.create({
+        data: { topic, status: 'draft' },
+    });
+
+    await longformQueues.research.add('longform-research', { projectId: project.id });
+    res.json({ status: 'triggered', projectId: project.id, topic });
+});
+
+app.get('/api/longform/status/:id', async (req: Request, res: Response) => {
+    const project = await prisma.longformProject.findUnique({
+        where: { id: req.params.id },
+        include: { chapters: true, render: true, publish: true },
+    });
+    if (!project) {
+        res.status(404).json({ error: 'not found' });
+        return;
+    }
+    res.json(project);
+});
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log(`🚀 Orchestrator 시작`);
     console.log(`📊 대시보드: http://localhost:${PORT}/admin/queues`);
-    console.log(`⏰ 평일 스케줄: 07:00 / 12:30 / 18:00 KST (3편/일)`);
-    console.log(`⏰ 주말 스케줄: 10:00 / 15:00 / 20:00 KST (3편/일)`);
+    console.log(`⏰ Shorts: 평일 07:00/12:30/18:00 | 주말 10:00/15:00/20:00 (3편/일)`);
+    console.log(`🎬 Longform: POST /api/trigger/longform {topic: "주제"}`);
 });

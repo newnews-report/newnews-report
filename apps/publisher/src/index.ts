@@ -3,6 +3,7 @@ import Redis from 'ioredis';
 import { PrismaClient } from '@news-pipeline/db';
 import axios from 'axios';
 import { uploadToYouTube, postComment, addToPlaylist, generateSRT, uploadCaptions } from './adapters/youtube.js';
+import './longform-publisher.js';
 
 const prisma = new PrismaClient();
 const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', {

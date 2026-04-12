@@ -14,11 +14,11 @@ const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
 // ── 뉴스 큐레이터 에이전트 ──────────────────────────────────────────────────
 
-/** 최근 24시간 내 이미 영상으로 만든 주제 목록 */
+/** 최근 72시간 내 이미 영상으로 만든 주제 목록 — 3일간 같은 대주제 반복 방지 */
 async function getRecentTopics(): Promise<string[]> {
-    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const since72h = new Date(Date.now() - 72 * 60 * 60 * 1000);
     const recentStories = await prisma.story.findMany({
-        where: { createdAt: { gte: since24h } },
+        where: { createdAt: { gte: since72h } },
         select: { topic: true },
     });
     return recentStories.map(s => s.topic);
@@ -82,9 +82,9 @@ async function checkYouTubeAuth() {
 }
 
 /**
- * 슬롯별 파이프라인: 오전(morning) / 점심(lunch) / 오후(evening) 각 1편 업로드
- * 평일: 07:00 / 12:30 / 18:00 KST | 주말: 10:00 / 15:00 / 20:00 KST
- * 총 3편/일 — 개별 영상 품질과 알고리즘 노출 최적화
+ * 슬롯별 파이프라인: 오전(morning) / 저녁(evening) 각 1편 업로드
+ * 매일 07:00 / 19:00 KST — 총 2편/일
+ * 4편→2편 축소: 알고리즘 자기 경쟁 제거, 시드 테스트 성공률 극대화
  */
 export async function runScheduledPipeline(slot: 'morning' | 'lunch' | 'evening') {
     const now = new Date();
@@ -138,22 +138,54 @@ export async function runScheduledPipeline(slot: 'morning' | 'lunch' | 'evening'
         return;
     }
 
+    // 2.4 하드코딩 키워드 필터 (Gemini가 무시하지 못하도록)
+    const BANNED_KEYWORDS = [
+        // 중동 분쟁
+        '이스라엘', '이란', '가자', '하마스', '헤즈볼라', '레바논', '시리아',
+        '팔레스타인', '네타냐후', '중동전', '중동 전쟁', '이슬람', '테헤란',
+        // 극단적 사건
+        '아동학대', '영아', '살해', '시신', '자살', '성폭행', '성범죄', '강간',
+        '학대 사망', '암매장', '토막',
+        // 선정적/정치 극단
+        '혐오', '극단주의',
+    ];
+
+    const filterByKeywords = (sources: typeof recentSources) => {
+        return sources.filter(s => {
+            const text = `${s.title} ${s.cleanText || ''}`;
+            const hit = BANNED_KEYWORDS.find(kw => text.includes(kw));
+            if (hit) {
+                console.log(`   🚫 금지 키워드 "${hit}" 차단: ${s.title.slice(0, 40)}...`);
+                return false;
+            }
+            return true;
+        });
+    };
+
+    const beforeBan = recentSources.length;
+    const bannedFiltered = filterByKeywords(recentSources);
+    console.log(`   하드코딩 필터: ${beforeBan} → ${bannedFiltered.length}개`);
+
     // 2.5 뉴스 큐레이터: 주제 중복 필터링
     const recentTopics = await getRecentTopics();
-    console.log(`   최근 24시간 영상 주제: ${recentTopics.length}개`);
+    console.log(`   최근 72시간 영상 주제: ${recentTopics.length}개`);
 
-    let curatedSources = recentSources;
-    if (recentTopics.length > 0) {
+    let curatedSources = bannedFiltered;
+    if (recentTopics.length > 0 && bannedFiltered.length > 0) {
         curatedSources = await filterSimilarTopics(
-            recentSources.map(s => ({ id: s.id, title: s.title, trustScore: s.trustScore })),
+            bannedFiltered.map(s => ({ id: s.id, title: s.title, trustScore: s.trustScore })),
             recentTopics
-        ).then(filtered => recentSources.filter(s => filtered.some(f => f.id === s.id)));
-        console.log(`   주제 중복 필터: ${recentSources.length} → ${curatedSources.length}개`);
+        ).then(filtered => bannedFiltered.filter(s => filtered.some(f => f.id === s.id)));
+        console.log(`   주제 중복 필터: ${bannedFiltered.length} → ${curatedSources.length}개`);
     }
 
     if (curatedSources.length === 0) {
-        console.warn('⚠️ 모든 뉴스가 최근 주제와 중복. 필터링 없이 진행...');
-        curatedSources = recentSources;
+        console.warn('⚠️ 모든 뉴스가 필터링됨. 하드코딩 필터만 적용하고 진행...');
+        curatedSources = bannedFiltered;
+    }
+    if (curatedSources.length === 0) {
+        console.error('❌ 하드코딩 필터 후에도 뉴스가 없음. 파이프라인 중단.');
+        return;
     }
 
     // 3. Gemini로 슬롯에 맞는 핫 뉴스 1개 선택
@@ -181,12 +213,19 @@ export async function runScheduledPipeline(slot: 'morning' | 'lunch' | 'evening'
 5. 유명인/대기업/정부의 논란 또는 실패 관련
 
 절대 금지 주제 (이 주제를 선택하면 채널이 망합니다):
-- 이란, 이스라엘, 레바논, 시리아, 팔레스타인 등 중동 분쟁 뉴스 (한국 유가/물가 직접 영향만 예외)
-- 아동학대, 영아 사망, 성범죄 등 극단적 사건 (시청자가 즉시 이탈)
+- 이란, 이스라엘, 레바논, 시리아, 팔레스타인 등 중동 분쟁/전쟁 뉴스 (예외 없음!)
+- 유가/유류 관련 뉴스도 중동 전쟁이 원인이면 금지 (매일 반복되는 주제 — 알고리즘 사망)
+- 아동학대, 영아 사망, 성범죄 등 극단적 사건
 - 한국과 직접 관계없는 외국 정치인 발언/행보
 - 특정 지역에만 해당되는 뉴스 (전국적 관심 없음)
 - 단순 일정/행사 보도
 - 이미 며칠째 반복되는 뉴스 (새로운 팩트가 있어야 함)
+- 매일 비슷한 각도로 반복되는 주제 (환율, 유가 등이 매일 나오면 시청자 피로감 극심)
+
+주제 다양성 (중요!!):
+- 최근 3일간 이미 다룬 대주제는 절대 다시 선택하지 마세요
+- 경제→정치→사회→기술 등 카테고리를 돌아가며 선택하세요
+- "또 이 뉴스야?" 라는 반응이 나오면 채널은 끝입니다
 
 조회수가 높은 주제 (데이터 검증 완료):
 - 한국 대기업(삼성, 현대, SK, LG) + 기술/실적/위기

@@ -17,5 +17,10 @@
     "prisma": "^6.19.2",
     "turbo": "latest",
     "typescript": "latest"
+  },
+  "dependencies": {
+    "chart.js": "^4.5.1",
+    "chartjs-node-canvas": "^5.0.0",
+    "puppeteer": "^24.40.0"
   }
 }

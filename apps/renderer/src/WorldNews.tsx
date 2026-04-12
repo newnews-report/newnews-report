@@ -4,6 +4,7 @@ import React from 'react';
 interface WorldNewsProps {
     thumbnailText?: string;
     targetPlatform?: string;
+    category?: string;
     hookFrames?: number;
     ctaFrames?: number;
     bodyFrames?: number;
@@ -15,6 +16,15 @@ interface WorldNewsProps {
     captions?: string[];
     scriptText?: { hook: string; body: string; outro: string };
 }
+
+// ── 카테고리별 색상 테마 ─────────────────────────────────────────────────
+const CATEGORY_THEMES: Record<string, { primary: string; accent: string; badge: string; badgeText: string; glow: string }> = {
+    economy:  { primary: '#002200', accent: '#22c55e', badge: '#16a34a', badgeText: '경제',  glow: 'rgba(34,197,94,0.6)' },
+    politics: { primary: '#001433', accent: '#3399FF', badge: '#2563eb', badgeText: '정치',  glow: 'rgba(51,153,255,0.6)' },
+    society:  { primary: '#1a0a2e', accent: '#a855f7', badge: '#9333ea', badgeText: '사회',  glow: 'rgba(168,85,247,0.6)' },
+    world:    { primary: '#0a1628', accent: '#f97316', badge: '#ea580c', badgeText: '국제',  glow: 'rgba(249,115,22,0.6)' },
+    tech:     { primary: '#001a1a', accent: '#06b6d4', badge: '#0891b2', badgeText: 'IT',    glow: 'rgba(6,182,212,0.6)' },
+};
 
 // ── Subtitle chunk with entrance animation ────────────────────────────────────
 const SubtitleChunk: React.FC<{ text: string }> = ({ text }) => {
@@ -28,15 +38,15 @@ const SubtitleChunk: React.FC<{ text: string }> = ({ text }) => {
         <AbsoluteFill style={{
             display: 'flex', flexDirection: 'column',
             justifyContent: 'flex-end', alignItems: 'center',
-            // 354px from bottom — clears the logo bar (340px) with a 14px gap
-            padding: '0 36px 354px 36px',
+            // 274px from bottom — clears logo bar (260px) + 14px gap
+            padding: '0 36px 274px 36px',
         }}>
             <div style={{ transform: `translateY(${slideY}px)`, opacity, textAlign: 'center', maxWidth: '100%' }}>
                 <span style={{
                     fontSize, fontWeight: 900, color: '#FFFFFF',
                     wordBreak: 'keep-all', lineHeight: 1.4, display: 'block', whiteSpace: 'pre-wrap',
                     // Stroke effect — no background box
-                    textShadow: '2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 0 18px rgba(0,0,0,1)',
+                    textShadow: '1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000, 0 0 12px rgba(0,0,0,0.9)',
                 }}>
                     {text}
                 </span>
@@ -96,8 +106,9 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
     imageUrls = [],
     captions = [],
     scriptText,
+    category = 'society',
     hookFrames  = 0,
-    ctaFrames   = 0, // CTA removed for better watch-through rate
+    ctaFrames   = 0,
     bodyFrames  = 0,
     outroFrames = 0,
     logoFrames  = 60,
@@ -105,6 +116,7 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
 }) => {
     const frame = useCurrentFrame();
     const { fps, durationInFrames } = useVideoConfig();
+    const theme = CATEGORY_THEMES[category] || CATEGORY_THEMES.society;
 
     const hookEnd  = thumbnailFrames + hookFrames;
     const ctaEnd   = hookEnd  + ctaFrames;
@@ -116,7 +128,7 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
 
     // Background image — Ken Burns
     const cf           = Math.max(0, frame - thumbnailFrames);
-    const imgDur       = 5 * fps;
+    const imgDur       = Math.round(3.5 * fps); // 3.5초 — 빠른 장면 전환으로 시각적 몰입
     const imgIdx       = Math.floor(cf / imgDur);
     const currentImg   = imageUrls[imgIdx % Math.max(1, imageUrls.length)] || '';
     const scale        = frame < thumbnailFrames ? 1
@@ -158,24 +170,23 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
             {inContent && (
                 <div style={{
                     position: 'absolute', top: 0, left: 0, right: 0,
-                    // Deep navy blue gradient — professional broadcast style
-                    background: 'linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)',
+                    background: `linear-gradient(135deg, ${theme.primary} 0%, ${theme.primary}ee 40%, ${theme.primary}cc 100%)`,
                     borderLeft: '10px solid #FFFFFF',
-                    borderBottom: '5px solid #3399FF',
+                    borderBottom: `5px solid ${theme.accent}`,
                     padding: '36px 44px 36px 44px',
                     transform: `translateY(${barSlide}px)`,
                     opacity: barFade,
                     zIndex: 60,
-                    boxShadow: '0 8px 40px rgba(0,51,153,0.7)',
+                    boxShadow: `0 8px 40px ${theme.glow}`,
                 }}>
-                    {/* 속보 badge — centered */}
+                    {/* 카테고리 배지 */}
                     <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
                         <div style={{
-                            backgroundColor: '#FF1111',
+                            backgroundColor: theme.badge,
                             color: '#fff', fontSize: 26, fontWeight: 900,
                             letterSpacing: 6, padding: '5px 22px', borderRadius: 2,
-                            boxShadow: '0 0 18px rgba(255,17,17,0.65)',
-                        }}>속  보</div>
+                            boxShadow: `0 0 18px ${theme.glow}`,
+                        }}>{theme.badgeText}</div>
                     </div>
 
                     {/* Headline — center aligned, white + gold */}
@@ -204,16 +215,16 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
             {inContent && (
                 <div style={{
                     position: 'absolute', bottom: 0, left: 0, right: 0,
-                    background: 'linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)',
-                    borderTop: '4px solid #3399FF',
-                    height: 340,
+                    background: `linear-gradient(135deg, ${theme.primary} 0%, ${theme.primary}ee 40%, ${theme.primary}cc 100%)`,
+                    borderTop: `4px solid ${theme.accent}`,
+                    height: 260,
                     display: 'flex', justifyContent: 'center', alignItems: 'center',
                     zIndex: 60,
-                    boxShadow: '0 -6px 30px rgba(0,51,153,0.6)',
+                    boxShadow: `0 -6px 30px ${theme.glow}`,
                 }}>
                     <Img
                         src="http://localhost:4000/logo.png"
-                        style={{ height: 220, objectFit: 'contain' }}
+                        style={{ height: 170, objectFit: 'contain' }}
                     />
                 </div>
             )}
@@ -227,20 +238,20 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
                     {/* Top headline box — matches content layout */}
                     <div style={{
                         position: 'absolute', top: 0, left: 0, right: 0,
-                        background: 'linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)',
+                        background: `linear-gradient(135deg, ${theme.primary} 0%, ${theme.primary}ee 40%, ${theme.primary}cc 100%)`,
                         borderLeft: '10px solid #FFFFFF',
-                        borderBottom: '5px solid #3399FF',
+                        borderBottom: `5px solid ${theme.accent}`,
                         padding: '36px 44px 36px 44px',
                         opacity: thumbEnter,
-                        boxShadow: '0 8px 40px rgba(0,51,153,0.7)',
+                        boxShadow: `0 8px 40px ${theme.glow}`,
                     }}>
                         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
                             <div style={{
-                                backgroundColor: '#FF1111', color: '#fff',
+                                backgroundColor: theme.badge, color: '#fff',
                                 fontSize: 26, fontWeight: 900, letterSpacing: 6,
                                 padding: '5px 22px', borderRadius: 2,
-                                boxShadow: '0 0 18px rgba(255,17,17,0.65)',
-                            }}>속  보</div>
+                                boxShadow: `0 0 18px ${theme.glow}`,
+                            }}>{theme.badgeText}</div>
                         </div>
                         {thumbLines.map((line, i) => (
                             <div key={i} style={{
@@ -276,13 +287,13 @@ export const WorldNews: React.FC<WorldNewsProps> = ({
                     {/* Bottom logo box — matches content layout */}
                     <div style={{
                         position: 'absolute', bottom: 0, left: 0, right: 0,
-                        background: 'linear-gradient(135deg, #001433 0%, #002280 40%, #003399 60%, #001433 100%)',
-                        borderTop: '4px solid #3399FF',
-                        height: 340,
+                        background: `linear-gradient(135deg, ${theme.primary} 0%, ${theme.primary}ee 40%, ${theme.primary}cc 100%)`,
+                        borderTop: `4px solid ${theme.accent}`,
+                        height: 260,
                         display: 'flex', justifyContent: 'center', alignItems: 'center',
-                        boxShadow: '0 -6px 30px rgba(0,51,153,0.6)',
+                        boxShadow: `0 -6px 30px ${theme.glow}`,
                     }}>
-                        <Img src="http://localhost:4000/logo.png" style={{ height: 220, objectFit: 'contain' }} />
+                        <Img src="http://localhost:4000/logo.png" style={{ height: 170, objectFit: 'contain' }} />
                     </div>
                 </AbsoluteFill>
             )}

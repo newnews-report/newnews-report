@@ -24,7 +24,7 @@ const AXIOS_HEADERS = {
     'Referer': 'https://news.naver.com/'
 };
 
-const MAX_BODY_LENGTH = 2000;
+const MAX_BODY_LENGTH = 4000; // 충분한 맥락 → NLP가 더 나은 대본 생성
 
 async function fetchArticleBody(url: string): Promise<string | null> {
     try {
@@ -79,9 +79,9 @@ async function scrapeNaverRanking(): Promise<CollectedArticle[]> {
         console.log(`  [네이버 랭킹] ${boxes.length}개 언론사 블록 발견`);
 
         boxes.each((boxIdx, box) => {
-            if (results.length >= 30) return false; // 최대 30개
+            if (results.length >= 50) return false;
             $(box).find('.rankingnews_list li').each((rank, li) => {
-                if (rank >= 5 || results.length >= 30) return false; // 언론사당 5개
+                if (rank >= 5 || results.length >= 50) return false;
                 const a = $(li).find('a');
                 const title = a.text().trim();
                 const link = a.attr('href');
@@ -170,7 +170,7 @@ const worker = new Worker('collect', async job => {
     }
 
     let totalCollected = 0;
-    const MAX_VIDEOS = 30;
+    const MAX_VIDEOS = 50; // 더 넓은 후보 풀 → Gemini가 더 나은 선택 가능
     const seenTitles = new Set<string>();
     const seenUrls = new Set<string>();
 

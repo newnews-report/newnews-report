@@ -44,35 +44,37 @@ async function generateYouTubeMetadata(script: {
 기존 해시태그: ${tagStr}
 
 [요구사항]
-1. title: 조회수 극대화 한국어 제목 (최대 55자, #shorts 절대 포함 금지)
-   - 이모지 1개 포함 (🚨, 💥, ⚡, 🔥 등 긴급성 이모지)
-   - 숫자/퍼센트 반드시 포함 (예: "3일 만에 5% 급락", "1400만명 직격탄")
-   - 첫 20자 안에 가장 충격적인 키워드 배치 (모바일 피드에서 잘리는 부분 고려)
-   - "...", "!" 사용으로 호기심 유발
-   - [속보] 접두사는 진짜 속보일 때만 사용
+1. title: 조회수 극대화 한국어 제목 (최대 70자, #shorts 절대 포함 금지)
+   - 이모지 1개 포함 (🚨, 💥, ⚡, 🔥 등)
+   - 숫자/퍼센트 반드시 포함
+   - 첫 25자 안에 가장 충격적인 키워드 배치
+   - 과장 금지 — 사실 기반의 임팩트 있는 제목
+   - [속보] 접두사는 진짜 속보일 때만
 
-2. description: 유튜브 설명란 (다음 순서로 정확히 작성)
-   - 첫 줄: 호기심 유발하는 핵심 요약 1문장 (이게 Shorts 피드에 미리보기로 보임! 가장 중요)
+2. description: 유튜브 설명란
+   - 첫 줄: 호기심 유발 핵심 요약 1문장 (Shorts 피드 미리보기, 80자 이내)
    - 빈 줄
-   - 핵심 내용 2~3줄 (검색 키워드 자연스럽게 포함)
+   - 핵심 내용 2~3줄 (검색 키워드 자연 포함)
    - 빈 줄
-   - "📍 매일 아침·점심·저녁 핵심 뉴스를 30초로 정리합니다."
+   - "📍 매일 아침·저녁 핵심 뉴스를 30초로 정리합니다."
    - "🔔 구독하면 놓치지 않습니다 → @뉴뉴스리포트"
    - 빈 줄
-   - 해시태그: ${tagStr} #뉴스 #한국뉴스 #오늘의뉴스
+   - 해시태그 3~5개만: #Shorts #[주제1] #[주제2] #[주제3]
+   - ⚠️ 해시태그 15개 이상이면 YouTube가 전부 무시합니다. 반드시 5개 이하!
+   - 빈 줄
+   - "ℹ️ 이 영상은 AI 도구를 활용하여 제작되었습니다."
 
-3. comment: 찬반 투표형 첫 댓글 (댓글 참여율 극대화 — 아래 형식 필수)
-   형식: "[이모지] [찬반 질문]\n\n👍 [A 선택지]\n👎 [B 선택지]\n\n여러분의 선택은? 댓글로!"
-   예시: "🔥 삼성 배터리 투자, 성공할까요?\n\n👍 대박 날 거다!\n👎 너무 늦었다...\n\n여러분의 선택은? 댓글로!"
+3. comment: 이 뉴스 주제에 맞는 구체적 찬반 투표 댓글
+   형식: "[이모지] [구체적 질문]\n\n👍 [A 선택지 — 이 뉴스 내용과 직결]\n👎 [B 선택지 — 반대 관점]\n\n여러분의 선택은? 댓글로!"
+   ⚠️ 반드시 이 뉴스 주제에 맞는 구체적 질문을 만드세요. 범용 질문 금지.
 
-4. tags: 이 영상의 실제 내용에 특화된 검색 태그 8~12개 배열
-   - 구체적 키워드 사용 (예: "원달러환율", "코스피폭락", "유가급등", "기준금리인상")
-   - 일반 태그("뉴스", "한국뉴스")는 포함하지 말 것 — 자동 추가됨
-   - 각 태그는 # 없이 순수 텍스트로
+4. tags: 이 영상 특화 검색 태그 6~8개
+   - 구체적 키워드만 (예: "원달러환율", "코스피폭락")
+   - # 없이 순수 텍스트
 
-5. category: 뉴스 카테고리 — 반드시 다음 중 하나: "economy", "politics", "society", "world", "tech"
+5. category: "economy" | "politics" | "society" | "world" | "tech"
 
-반드시 아래 JSON 형식만 출력하세요 (다른 텍스트 없이):
+JSON만 출력:
 {
   "title": "...",
   "description": "...",
@@ -144,13 +146,16 @@ new Worker('publish', async job => {
                 outro: script.outro,
                 hashtags,
             });
-            title = meta.title.substring(0, 60);
+            title = meta.title.substring(0, 70);
             description = meta.description;
             comment = meta.comment;
             // Merge Gemini-specific tags with base tags (no duplicates)
-            const baseTags = ['뉴스', '한국뉴스', '오늘의뉴스', 'shorts'];
-            videoTags = [...new Set([...meta.tags, ...baseTags])];
-            category = meta.category;
+            videoTags = [...new Set(meta.tags)].slice(0, 10);
+            // NLP에서 이미 판별한 category 우선 사용, Gemini fallback
+            try {
+                const nlpMeta = JSON.parse(script.disclaimer || '{}');
+                category = nlpMeta.category || meta.category;
+            } catch { category = meta.category; }
             console.log(`   제목: ${title}`);
             console.log(`   태그 (${videoTags.length}개): ${videoTags.join(', ')}`);
             console.log(`   카테고리: ${category}`);

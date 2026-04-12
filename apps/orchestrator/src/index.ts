@@ -37,41 +37,19 @@ function isWeekend(): boolean {
     return kstDay === 0 || kstDay === 6;
 }
 
-// === 평일 스케줄 (월~금) ===
-// 오전 7시 KST: 출근길 뉴스 2편
-cron.schedule('0 7 * * 1-5', () => {
-    console.log('⏰ 07:00 KST [평일]: 오전 슬롯 파이프라인 시작...');
+// === 하루 2편 — 품질 > 수량 (알고리즘 최적화) ===
+// 4개/일 → 2개/일: 자기 영상끼리 알고리즘 경쟁 제거, 시드 테스트 성공률 극대화
+// 간격 12시간: 각 영상이 독립적으로 알고리즘 평가받을 시간 확보
+
+// 오전 7시 KST: 출근길 뉴스 1편 (평일/주말 동일)
+cron.schedule('0 7 * * *', () => {
+    console.log('⏰ 07:00 KST: 오전 슬롯 파이프라인 시작...');
     runScheduledPipeline('morning').catch(console.error);
 }, { timezone: 'Asia/Seoul' });
 
-// 오후 12:30 KST: 점심 뉴스 2편
-cron.schedule('30 12 * * 1-5', () => {
-    console.log('⏰ 12:30 KST [평일]: 점심 슬롯 파이프라인 시작...');
-    runScheduledPipeline('lunch').catch(console.error);
-}, { timezone: 'Asia/Seoul' });
-
-// 오후 6시 KST: 퇴근길 뉴스 2편
-cron.schedule('0 18 * * 1-5', () => {
-    console.log('⏰ 18:00 KST [평일]: 오후 슬롯 파이프라인 시작...');
-    runScheduledPipeline('evening').catch(console.error);
-}, { timezone: 'Asia/Seoul' });
-
-// === 주말 스케줄 (토, 일) ===
-// 오전 10시 KST: 주말 오전 뉴스 2편
-cron.schedule('0 10 * * 0,6', () => {
-    console.log('⏰ 10:00 KST [주말]: 오전 슬롯 파이프라인 시작...');
-    runScheduledPipeline('morning').catch(console.error);
-}, { timezone: 'Asia/Seoul' });
-
-// 오후 3시 KST: 주말 점심 뉴스 2편
-cron.schedule('0 15 * * 0,6', () => {
-    console.log('⏰ 15:00 KST [주말]: 점심 슬롯 파이프라인 시작...');
-    runScheduledPipeline('lunch').catch(console.error);
-}, { timezone: 'Asia/Seoul' });
-
-// 오후 8시 KST: 주말 저녁 뉴스 2편
-cron.schedule('0 20 * * 0,6', () => {
-    console.log('⏰ 20:00 KST [주말]: 오후 슬롯 파이프라인 시작...');
+// 오후 7시 KST: 퇴근 후 뉴스 1편 (평일/주말 동일)
+cron.schedule('0 19 * * *', () => {
+    console.log('⏰ 19:00 KST: 저녁 슬롯 파이프라인 시작...');
     runScheduledPipeline('evening').catch(console.error);
 }, { timezone: 'Asia/Seoul' });
 
@@ -152,6 +130,6 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log(`🚀 Orchestrator 시작`);
     console.log(`📊 대시보드: http://localhost:${PORT}/admin/queues`);
-    console.log(`⏰ Shorts: 평일 07:00/12:30/18:00 | 주말 10:00/15:00/20:00 (3편/일)`);
+    console.log(`⏰ Shorts: 매일 07:00/19:00 (2편/일, 품질 우선)`);
     console.log(`🎬 Longform: POST /api/trigger/longform {topic: "주제"}`);
 });

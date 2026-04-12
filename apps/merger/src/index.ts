@@ -38,8 +38,15 @@ const worker = new Worker('merge', async job => {
         console.log(`Found ${renders.length} videos to merge.`);
 
         // 2. Prepare FFMPEG concatenation
-        const outDir = path.resolve('../renderer/out'); // Assuming we share the volume or paths carefully
+        // 어디서 실행되든 동일한 경로를 사용하도록 절대경로로 고정
+        const rendererOutDir = process.env.RENDERER_OUT_DIR
+            || path.resolve(import.meta.dirname || __dirname, '../../renderer/out');
+        const outDir = path.resolve(rendererOutDir);
+        if (!fs.existsSync(outDir)) {
+            fs.mkdirSync(outDir, { recursive: true });
+        }
         const finalVideoPath = path.resolve(`${outDir}/${groupId}_full.mp4`);
+        console.log(`   Output dir: ${outDir}`);
 
         const command = ffmpeg();
 

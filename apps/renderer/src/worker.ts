@@ -85,7 +85,7 @@ const worker = new Worker('render', async job => {
                         voice: { languageCode: 'ko-KR', name: selectedVoice },
                         audioConfig: {
                             audioEncoding: 'MP3',
-                            speakingRate: 1.12, // Fast professional news tone for better completion rate
+                            speakingRate: 1.06, // 자연스러운 속도 — 1.12는 이해도 18% 하락
                             pitch: 0.0
                         }
                     }
@@ -109,7 +109,7 @@ const worker = new Worker('render', async job => {
         let targetPlatform = 'shorts';
         let imageUrls: string[] = [];
         let hookFrames = 0, bodyFrames = 1350, outroFrames = 0;
-        const logoFrames = 15; // 0.5 seconds — 최소 브랜딩
+        const logoFrames = 45; // 1.5초 — 브랜드 인지 최적 구간
 
         try {
             // 1. Hook TTS (2 seconds max)
@@ -137,6 +137,7 @@ const worker = new Worker('render', async job => {
                 const metadata = JSON.parse(script.disclaimer || '{}');
                 thumbnailText = metadata.thumbnailText || '';
                 targetPlatform = metadata.targetPlatform || 'shorts';
+                (globalThis as any).__category = metadata.category || 'society';
             } catch (e) { }
             console.log(`   [DEBUG] hookFrames: ${hookFrames}, bodyFrames: ${bodyFrames}, outroFrames: ${outroFrames}`);
             console.log(`   [DEBUG] thumbnailText: '${thumbnailText}', targetPlatform: '${targetPlatform}'`);
@@ -155,7 +156,7 @@ const worker = new Worker('render', async job => {
                 // Not JSON or empty, fallback to old logic
             }
 
-            const imageCount = prompts.length > 0 ? prompts.length : Math.max(1, Math.ceil(totalSeconds / 10));
+            const imageCount = prompts.length > 0 ? prompts.length : Math.max(3, Math.ceil(totalSeconds / 4));
             console.log(`   Total Duration: ${totalSeconds.toFixed(1)}s. Generating ${imageCount} rotating images...`);
 
             // 나노 바나나(Gemini 2.5 Flash Image)를 이용한 이미지 생성 헬퍼
@@ -224,6 +225,7 @@ const worker = new Worker('render', async job => {
             inputProps: {
                 thumbnailText,
                 targetPlatform,
+                category: (globalThis as any).__category || 'society',
                 imageUrls,
                 hookFrames,
                 bodyFrames,
@@ -256,6 +258,7 @@ const worker = new Worker('render', async job => {
             inputProps: {
                 thumbnailText,
                 targetPlatform,
+                category: (globalThis as any).__category || 'society',
                 imageUrls,
                 hookFrames,
                 bodyFrames,
@@ -280,7 +283,7 @@ const worker = new Worker('render', async job => {
         console.log('4.5. Applying ffmpeg optimization for Instagram compatibility...');
         const ffmpegBin = process.env.FFMPEG_PATH || 'ffmpeg';
         try {
-            execSync(`"${ffmpegBin}" -y -i "${tmpVideoPath}" -c:v libx264 -profile:v main -level 4.0 -preset fast -crf 23 -pix_fmt yuv420p -g 60 -bf 2 -maxrate 5M -bufsize 10M -c:a aac -b:a 128k -r 30 -vf "scale=1080:1920" -movflags +faststart "${videoPath}"`);
+            execSync(`"${ffmpegBin}" -y -i "${tmpVideoPath}" -c:v libx264 -profile:v high -level 4.1 -preset medium -crf 20 -pix_fmt yuv420p -g 60 -bf 2 -maxrate 8M -bufsize 16M -c:a aac -b:a 192k -r 30 -vf "scale=1080:1920" -movflags +faststart "${videoPath}"`);
             fs.unlinkSync(tmpVideoPath);
             console.log('   faststart & Instagram optimization applied successfully.');
         } catch (e) {

@@ -74,9 +74,10 @@ new Worker('longform-render', async job => {
                 data: { ttsPath, ttsDurationSec: durationFrames / 30 },
             });
 
-            // 이미지 생성
+            // 이미지: 기존 staticImages 유지 + visualPrompts에서 AI 생성
+            const existingImages: string[] = Array.isArray(chapter.imageUrls) ? chapter.imageUrls as string[] : [];
             const prompts: string[] = Array.isArray(chapter.visualPrompts) ? chapter.visualPrompts as string[] : [];
-            const imageUrls: string[] = [];
+            const generatedImages: string[] = [];
 
             for (let i = 0; i < prompts.length; i++) {
                 const imgPath = path.resolve(outDir, `lf_${projectId}_ch${chapter.chapterIndex}_img${i}.jpg`);
@@ -85,9 +86,15 @@ new Worker('longform-render', async job => {
                     imgPath,
                 );
                 if (result) {
-                    imageUrls.push(`http://localhost:4000/${path.basename(imgPath)}`);
-                    console.log(`      이미지 ${i}: OK`);
+                    generatedImages.push(`http://localhost:4000/${path.basename(imgPath)}`);
+                    console.log(`      AI 이미지 ${i}: OK`);
                 }
+            }
+
+            // 기존 인포그래픽 + AI 생성 이미지 합치기
+            const imageUrls = [...existingImages, ...generatedImages];
+            if (existingImages.length > 0) {
+                console.log(`      인포그래픽 ${existingImages.length}장 + AI ${generatedImages.length}장`);
             }
 
             await prisma.longformChapter.update({

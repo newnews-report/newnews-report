@@ -1,30 +1,64 @@
 import { Queue } from 'bullmq';
-import IORedis from 'ioredis';
+import Redis from 'ioredis';
 
-const connection = new IORedis(process.env.REDIS_URL || 'redis://127.0.0.1:6379');
+const connection = new Redis(process.env.REDIS_URL || 'redis://127.0.0.1:6379', {
+    maxRetriesPerRequest: null,
+});
 
-async function checkQueue(queueName: string) {
-    const queue = new Queue(queueName, { connection });
-    const failedCount = await queue.getFailedCount();
-    const waitingCount = await queue.getWaitingCount();
-    const activeCount = await queue.getActiveCount();
-    const completedCount = await queue.getCompletedCount();
-
-    console.log(`Queue: ${queueName} | Failed: ${failedCount} | Waiting: ${waitingCount} | Active: ${activeCount} | Completed: ${completedCount}`);
-
-    if (failedCount > 0) {
-        const failedJobs = await queue.getFailed(0, 5);
-        for (const job of failedJobs) {
-            console.log(`[${queueName}] Failed Job ${job?.id}:`, job?.failedReason);
-        }
-    }
-}
+const queueNames = ['collect', 'script', 'render', 'publish', 'merge',
+    'longform-research', 'longform-script', 'longform-render', 'longform-publish'];
 
 async function main() {
-    await checkQueue('collect');
-    await checkQueue('script');
-    await checkQueue('render');
-    await checkQueue('publish');
+    console.log('=== BullMQ 큐 상태 ===\n');
+
+    for (const name of queueNames) {
+        const queue = new Queue(name, { connection: connection as any });
+        const waiting = await queue.getWaitingCount();
+        const delayed = await queue.getDelayedCount();
+        const active = await queue.getActiveCount();
+        const completed = await queue.getCompletedCount();
+        const failed = await queue.getFailedCount();
+
+        // Repeatable jobs 확인
+        const repeatable = await queue.getRepeatableJobs();
+
+        if (waiting + delayed + active + completed + failed + repeatable.length > 0) {
+            console.log(`📦 ${name}: waiting=${waiting} delayed=${delayed} active=${active} completed=${completed} failed=${failed}`);
+            if (repeatable.length > 0) {
+                console.log(`   ⚠️ Repeatable jobs: ${repeatable.length}개`);
+                for (const r of repeatable) {
+                    console.log(`      - ${r.name} cron="${r.cron}" next=${new Date(r.next).toLocaleString('ko-KR')}`);
+                }
+            }
+        }
+    }
+
+    // Redis 내 모든 bull: 키 확인
+    console.log('\n=== Redis bull: 키 ===');
+    const keys = await connection.keys('bull:*:repeat');
+    for (const key of keys) {
+        const members = await connection.zrange(key, 0, -1);
+        if (members.length > 0) {
+            console.log(`⚠️ ${key}: ${members.length}개`);
+            for (const m of members) console.log(`   ${m}`);
+        }
+    }
+
+    // delayed 작업 상세 확인
+    console.log('\n=== Delayed 작업 확인 ===');
+    for (const name of queueNames) {
+        const queue = new Queue(name, { connection: connection as any });
+        const delayed = await queue.getDelayed();
+        if (delayed.length > 0) {
+            console.log(`📦 ${name}: ${delayed.length}개 delayed`);
+            for (const job of delayed.slice(0, 5)) {
+                console.log(`   - id=${job.id} delay=${job.opts.delay}ms data=${JSON.stringify(job.data).slice(0, 80)}`);
+            }
+        }
+    }
+
+    console.log('\ndone');
+    await connection.quit();
 }
 
-main().catch(console.error).finally(() => process.exit(0));
+main().catch(console.error);

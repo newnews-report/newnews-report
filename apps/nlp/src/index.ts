@@ -34,84 +34,74 @@ const worker = new Worker('script', async job => {
     // 2. Call LLM to generate script
     const prompt = `
     # 핵심 지침 (반드시 준수)
-    ⚠️ 가장 중요한 규칙: hook + body + outro 합쳐서 공백 제외 120~150자를 절대 초과하지 마세요. 초과하면 실패입니다.
-    - 당신은 날카롭고 사실 중심적이며, 위기감을 전달하는 '전문 조사 기자'입니다.
-    - 공격성을 30% 낮추고, 정확한 정보 전달에 집중하세요.
-    - 어떤 경우에도 영어를 쓸 수 없으며(무조건 소리나는 대로 한글 작성),
-    - 말투는 정중하면서도 단호한 뉴스 전달 체(~습니다, ~입니다)를 사용하세요.
-    - 시청자에게 질문하거나 댓글 요구를 하지 마세요.
+    ⚠️ 가장 중요한 규칙: hook + body + outro 합쳐서 공백 제외 200~280자. 이 범위를 벗어나면 실패입니다.
+    - 당신은 사실 중심적이며, 긴박감을 전달하는 '전문 뉴스 앵커'입니다.
+    - 정확한 정보를 정중하고 단호하게 전달하세요.
+    - 영어 약어는 한국어 독자가 자연스럽게 이해하는 표기를 사용하세요:
+      - CEO, AI, GDP, IT, SK, LG 등 한국에서 널리 쓰이는 약어는 알파벳 그대로 사용
+      - 생소한 영어 전문용어만 한글로 풀어서 설명
+    - 말투: 정중하면서 단호한 뉴스 전달 체(~습니다, ~입니다)
+    - 시청자에게 질문하거나 댓글 요구 금지
 
     # 역할
-    당신은 세상의 숨겨진 진실을 날카롭게 파헤쳐 정보를 전달하는 베테랑 기자입니다.
-    아래 [제보 내용]을 바탕으로 시청자가 반드시 알아야 할 핵심 정보를 15~20초 분량의 유튜브 쇼츠 스크립트로 작성하세요.
+    당신은 한국의 핵심 뉴스를 분석하는 베테랑 뉴스 앵커입니다.
+    아래 [기사]를 바탕으로 25~35초 분량의 유튜브 쇼츠 스크립트를 작성하세요.
 
     # 작성 규칙
-    1. **절대 영어를 쓰지 마세요.** 모든 영단어는 소리 나는 대로 한국어(씨이오, 에이아이, 브이아이피)로만 적으세요. 알파벳 금지.
-    2. **길이 제한 (최우선 규칙):** hook + body + outro 합계 공백 제외 120~150자 (15~20초). 150자를 넘기면 안 됩니다. body는 반드시 1~2문장.
-    3. **톤앤매너:** 단호하고 날카로운 '경고' 톤입니다. 하지만 정보를 정확하고 정중하게 전달해야 합니다.
-       - 좋은 예시: "삼성전자가 이번에 내놓은 기술, 그냥 넘길 일이 아닙니다. 우리 반도체 주권이 걸린 문제입니다."
-       - 나쁜 예시: "야 이 나쁜 놈들아 지갑 닫아라!" (너무 원색적인 분노나 비어는 지양)
-    4. 제공된 정보의 핵심을 요약하여 전달하고, 이것이 실생활에 어떤 영향을 주는지 분석하여 경고하세요.
-    5. 마지막 문장은 질문 없이, 앞으로 벌어질 일에 대한 긴박감을 주는 전망으로 끝내세요.
-    6. 응답은 무조건 아래 JSON 형식에 맞춰서 출력하세요.
+    1. **길이 (최우선):** hook + body + outro 합계 공백 제외 200~280자 (25~35초). body는 3~5문장.
+    2. **톤:** 사실 기반의 전문적이고 단호한 뉴스 전달. 과장이나 원색적 표현 금지.
+    3. 핵심 사실을 요약하고, 시청자 실생활에 미치는 영향을 분석하세요.
+    4. 마지막 문장은 질문 없이, 앞으로의 전망으로 긴박하게 마무리하세요.
+    5. 응답은 반드시 아래 JSON 형식으로만 출력하세요.
 
-    # 각 필드별 작성 가이드
+    # 각 필드별 가이드
 
-    ## thumbnailText (영상 상단 오버레이 텍스트)
-    - 반드시 2줄로 작성하며, 줄바꿈은 \\n 으로 구분합니다.
-    - 1줄: 핵심 키워드 6~8자 (예: "환율 폭등", "반도체 전쟁")
-    - 2줄: 임팩트/결과 6~10자 (예: "경제 비상사태", "삼성 초비상")
-    - 예시: "환율 폭등\\n경제 비상사태"
+    ## thumbnailText
+    - 2줄, \\n 구분. 1줄: 핵심 키워드 4~8자. 2줄: 임팩트 4~10자.
+    - 예: "환율 1530원\\n경제 비상"
 
-    ## hook (오프닝 첫 문장)
-    - 반드시 충격적인 숫자나 구체적 사실로 시작하세요.
-    - 패턴: "[숫자/사실] + 충격적 맥락"
-    - 좋은 예: "원달러 환율이 1530원을 돌파했습니다."
-    - 나쁜 예: "오늘 중요한 뉴스가 있습니다." (구체성 없음)
+    ## hook (첫 문장 — 첫 1.5초에 스크롤을 멈추게 해야 함)
+    - 반드시 충격적 숫자나 의문문으로 시작
+    - 패턴 A: "[구체적 숫자/사실] + 충격 맥락" → "원달러 환율이 1530원을 돌파했습니다."
+    - 패턴 B: "[의문형] + 긴박감" → "삼성전자가 왜 갑자기 비상경영을 선언했을까요?"
+    - 절대 금지: "오늘 중요한 뉴스가 있습니다" 같은 막연한 시작
 
-    ## body (본문 2~3문장)
-    - 구조: 핵심 사실 → 시청자 실생활 영향
-    - 구체적 수치, 기관명을 반드시 포함하세요. 간결하게 작성.
+    ## body (본문 3~5문장)
+    - 구조: 핵심 사실 → 원인/배경 → 시청자 실생활 영향
+    - 구체적 수치, 기관명, 날짜를 포함하세요
+    - 각 문장이 새로운 정보를 추가해야 합니다 (반복 금지)
 
     ## outro (마무리 1문장)
-    - 앞으로 벌어질 상황에 대한 긴박한 전망으로 끝내세요.
-    - 좋은 예: "전문가들은 이 추세가 하반기까지 이어질 경우 가계 부담이 20% 이상 늘어날 것으로 경고하고 있습니다."
-    - 나쁜 예: "여러분은 어떻게 생각하시나요?" (질문 금지)
+    - 앞으로의 전망을 긴박하게. 질문 금지.
 
-    ## seoTitle (유튜브 검색 최적화 제목)
-    - 최대 60자 이내의 유튜브 제목입니다.
-    - 패턴: "[수치/키워드] + 핵심 임팩트...한국 경제 [영향]"
-    - 예시: "원/달러 1530원 폭등! 외국인 35조원 순매도...韓 경제 '초비상'"
-    - 긴박감 마커(!,...)와 구체적 숫자를 반드시 포함하세요.
+    ## seoTitle (유튜브 제목)
+    - 최대 70자. 핵심 키워드 + 숫자 + 긴박감(!,...) 필수.
+    - 이모지 1개 포함.
 
-    ## hashtags (8~10개)
-    - 주제 특화 태그 3개: 기사 핵심 키워드 (예: 원달러환율, 코스피폭락, 유가급등)
-    - 카테고리 태그 3개: 분야 분류 (예: 경제뉴스, 금융위기, 환율전망)
-    - 트렌드/검색 태그 2~4개: 시의성 있는 검색어 (예: 2026경제, 주식투자, 부동산전망)
+    ## category
+    - 반드시 다음 중 하나: "economy", "politics", "society", "world", "tech"
 
-    # 이미지 생성 규칙 (visualPrompts)
-    1. 유튜브 쇼츠용 가로세로 **9:16 비율(vertical format)** 영문 프롬프트.
-    2. 스타일: **"Cinematic lighting, Professional news graphics, Realistic, 9:16 vertical format, serious investigative atmosphere. No text in the image."**
+    ## hashtags (5개)
+    - 주제 특화 3개 + 카테고리 2개. #Shorts 포함 금지 (자동 추가됨).
 
-    # 제보 내용:
+    ## visualPrompts
+    - 영문 프롬프트 8개. 9:16 세로. 3~4초마다 전환되므로 각각 다른 장면.
+    - 스타일: "Cinematic, professional news, realistic, 9:16 vertical, serious tone. No text."
+
+    # 기사:
     제목: ${source.title}
     내용: ${source.cleanText}
 
-    # 출력 형식 (JSON):
+    # 출력 (JSON만):
     {
-      "thumbnailText": "핵심키워드 6~8자\\n임팩트 6~10자",
-      "seoTitle": "유튜브 검색 최적화 제목 (최대 60자, 숫자+긴박감 필수)",
-      "hook": "충격적 숫자/사실로 시작하는 직설적 오프닝 1문장",
-      "body": "핵심사실→실생활영향 구조의 본문 1~2문장 (공백 제외 120~150자 중 hook·outro 제외 분량)",
-      "outro": "긴박한 전망으로 끝나는 마무리 1문장",
-      "visualPrompts": [
-        "Professional cinematic news thumbnail with content related symbols, [Style Rules applied] (English)",
-        "Detailed realistic scene for news point 1, [Style Rules applied] (English)",
-        "Detailed realistic scene for news point 2, [Style Rules applied] (English)",
-        "Detailed realistic scene for news point 3, [Style Rules applied] (English)",
-        "Impactful final scene showing the gravity of the situation, [Style Rules applied] (English)"
-      ],
-      "hashtags": ["주제특화1", "주제특화2", "주제특화3", "카테고리1", "카테고리2", "카테고리3", "트렌드1", "트렌드2"]
+      "thumbnailText": "키워드\\n임팩트",
+      "seoTitle": "이모지 + 제목 70자 이내",
+      "hook": "충격적 첫 문장",
+      "body": "3~5문장 본문",
+      "outro": "긴박한 전망 마무리",
+      "category": "economy",
+      "visualPrompts": ["prompt1", "prompt2", "prompt3", "prompt4", "prompt5", "prompt6", "prompt7", "prompt8"],
+      "hashtags": ["태그1", "태그2", "태그3", "태그4", "태그5"]
     }
     `;
 
@@ -150,14 +140,14 @@ const worker = new Worker('script', async job => {
     const thumbnailText = scriptData.thumbnailText || '';
     const seoTitle = scriptData.seoTitle || '';
 
-    // Enforce 200 char max (excluding spaces) — trim body if over
+    // Enforce 300 char max (excluding spaces) — trim body if over
     const charCount = (hook + body + outro).replace(/\s/g, '').length;
-    if (charCount > 160) {
+    if (charCount > 300) {
         const sentences = body.split(/(?<=[.!?])\s*/);
         let trimmed = '';
         for (const s of sentences) {
             const test = (hook + trimmed + s + outro).replace(/\s/g, '').length;
-            if (test > 150) break;
+            if (test > 280) break;
             trimmed += (trimmed ? ' ' : '') + s;
         }
         body = trimmed || sentences[0] || body;
@@ -188,7 +178,8 @@ const worker = new Worker('script', async job => {
             disclaimer: JSON.stringify({
                 thumbnailText,
                 seoTitle,
-                targetPlatform
+                targetPlatform,
+                category: scriptData.category || 'society',
             }),
             visualPrompt: JSON.stringify(scriptData.visualPrompts || []),
             hashtags: scriptData.hashtags || [],
